@@ -1,4 +1,4 @@
-# pairy 재탄생 — 현황 (2026-11-29 종료 기록 · 밤 에디터 기능 재검수 반영)
+# pairy 재탄생 — 현황 (2026-11-29 종료 기록 · 밤 에디터 재검수 · 정리 점검 · 커밋 `635c6f0`)
 
 재개하는 사람은 이 파일 하나로 이어 간다. 설계 정본 = `docs/rebirth/DESIGN.md`(콘셉트 · 토큰 · 모션 · 글 규칙 · §10 공용 부품 쓰는 법) · `docs/rebirth/SCREENS.md`(화면 묶음 명세).
 
@@ -16,7 +16,10 @@
 ## 지금 상태
 
 - 워크트리 `D:\pairy-rebirth` · 가지 `rebirth/2026-11`(origin/main `7b99cde` 에서 땀).
-- **전부 미커밋**: 수정 173 · 삭제 29 · 새 항목 74(`git status --porcelain` 줄 수, 새 폴더는 한 줄. 11-29 밤 문서 고친 뒤 실측).
+- **커밋 `635c6f0`** `feat(rebirth): pairy 재탄생 — 전 화면 재설계 · 홈 장면 모션 · 에디터 기능 재검수`. 그 위에 이 문서 갱신과 `scripts/shot-compare.mjs` 를 담은 문서 커밋이 하나 더 있다. origin/main 보다 2 앞섬. **푸시 안 함.**
+  - 366파일 · +30,889 −34,842(추가 154 · 삭제 40 · 수정 172). 시안 폴더(`src/app/lab` · `src/components/lab`)도 들어 있다.
+  - `.shots/` · `.dev.log` · `.uncommitted-codex.patch` 는 `.git/info/exclude` 로 빠져 있어 커밋에 없다.
+  - `635c6f0` 메시지의 「136장 중 134장 동일」은 채널 차이 12 이하를 같다고 친 수다. 정확한 수는 아래 「커밋 전 정리 점검」에 있다.
 - 원래 체크아웃(바탕화면 `코딩\pairy`, 가지 `codex/editor-hardening-deploy-20260728`, 미커밋 15파일)은 건드리지 않음. 그 diff = `D:\pairy-rebirth\.uncommitted-codex.patch`.
 
 ### 한 일
@@ -62,11 +65,13 @@
 | `/lab/cream` | 딸기 크림 요정 | 「색조랑 그라데이션떡칠에 촌스럽고 ai티남」. 폐기 |
 | `/lab/dust` | 요정 가루 | 「깔끔한대신 그림자버튼이 ai티남」. 날개 커서도 뺌 |
 
-- 코드: `src/app/lab/<key>` · `src/components/lab/<key>`. 삭제 승인 대기.
+- 코드: `src/app/lab/<key>` · `src/components/lab/<key>`. 삭제 승인 대기(커밋 `635c6f0` 에 들어 있어 지워도 되살릴 수 있다).
 - 옛 정체성 근거: `docs/master-prompt/12-fairy-motion-principles.md` · `00-overview.md`(Pairy = Pair + Fairy).
 - 교훈: 「뒤엎어」라는 지시여도 이름에 담긴 브랜드 콘셉트(요정)와 모션 결은 먼저 확인해 살린다. 옛 설계 문서(`docs/master-prompt`)는 재설계 전에 읽는다.
 
-### 합친 홈 (B · C 반영)
+### 합친 홈 (B · C 반영 · 11-29 밤 확정)
+
+- 확정: 사용자 답 「예」(원문). 직전 끝 보고의 예/아니오 셋(① 스티커 23개를 이대로 쓸까요 ② 합친 홈으로 굳힐까요 ③ 가지 `rebirth/2026-11` 에 커밋할까요)에 한 마디로 답했다. 두뇌는 셋 모두 「예」로 읽었다(해석).
 
 - 방향(두뇌의 해석): 뼈대 = 첫 시안 홈 구성(히어로 · 바로 쓰는 틀 · 쓰는 순서 · 같이 채우기/틀 작가 · 마무리). 결 = 그림책 시안(얇은 선 · 부드러운 단추 · 잔잔한 바탕). 모션 = 그림책 시안 것. 크림 시안은 폐기.
 - 뺀 것: 리본 · 날개 · 스크롤 점선 길 · 요정 커서 · 손글씨 「나」「너」. 커서는 글자 없는 보통 화살표(분홍 · 민트).
@@ -128,6 +133,35 @@
 - e2e 새 시험 둘(`e2e/canvas-editor.spec.ts`): 「그림을 올린 작품도 저장되고 새로 고쳐도 남는다」 · 「내 스티커: Delete 는 캔버스 것만 지우고, 보관함에서 지워도 붙인 것은 저장된다」.
 - 하위 담당의 끝 보고 · 점검 출력: `.shots/mix/{canvas-fix,panel-fix,stickers}/`.
 
+### 커밋 전 정리 점검 (11-29 밤)
+
+- Opus 담당 다섯이 영역별(에디터 · 화면 · 내 공간 · 홈/둘러보기 · 공용/바닥)로 동작이 그대로인 정리만 했다. 두뇌가 바뀐 부분을 전부 읽어 확인했다. 수정 57파일 · 삭제 11파일.
+- 안 쓰는 export · prop 떼기 · 겹친 삼항 풀기 · 죽은 부품 삭제.
+  - 지운 부품: marketplace `EarningsMiniCard` · `LockedContent` · `PriceButton` · `MiniChart` · `ColorPickerPopover` · `useIsFreeTemplate` · `toParticipant`.
+  - 뗀 prop: WhisperCard `onRead` · `readOnly`(읽음 처리는 `my/whispers/page.tsx:145` 가 한다) · UpgradeModal `requiredTier` · Button · Input 의 옛 prop `cute`.
+- `CanvasEditor.tsx` 오른쪽 누름 메뉴 항목: JSX 안 4단 삼항 → `buildMenuItems()` switch(내용 · 순서 그대로).
+- 옛 모션 부품 정리(앞 「다음 할 일 1」). 지운 파일 11:
+  - `src/components/ui/{bento-grid,blob,confetti,glass-card,sparkles,text-reveal}.tsx`
+  - `src/hooks/useParticle.tsx` · `src/__tests__/useParticle.test.ts` · `src/styles/particles.module.css`
+  - `src/hooks/useStaggeredGrid.ts` · `src/__tests__/useStaggeredGrid.test.ts`(자기 시험만 쓰던 훅이고 그 CSS 가 지워져 같이 지움)
+- `src/app/globals.css` 옛 유틸: HEAD 대비 +256 −2373, 지금 405줄. 지운 것 = 규칙 247 · 클래스 153 · 키프레임 40 · 변수 29.
+  - 남긴 옛 유틸: `.animate-slide-up` · `.animate-scale-in`(filter.tsx) · `.text-gradient` · `.typewriter-cursor`(useTypewriter.tsx) · `.cursor-pointer` · 키프레임 `slideUp` `scaleIn` `cursorBlink` · 모션 감소 규칙 · `--ease-magic`.
+- CSS 검증 세 겹.
+  - (가) postcss 로 지워진 규칙 · 클래스 · 키프레임 · 변수를 뽑아 `src` · `e2e` · `scripts` · `public` 에서 사용처를 따로 대조했다. 쓰는 곳 0. 클래스 없이 걸리던 규칙은 `[data-animation-mode]` 둘뿐이고 그 변수는 전부 미사용.
+  - (나) 남은 CSS 를 정리 전과 선언 단위로 대조했다. 남은 선언 247개가 전부 같은 자리 · 같은 값이고 규칙 순서도 그대로다. 지운 테마 색 일곱(`--color-background` 등)에서 만들어지던 유틸(`bg-muted` 류)의 사용처도 0.
+  - (다) 정리 전후 전 화면 캡처 136장을 화소 단위로 견줬다. 바이트까지 같은 것 112장 · 다른 화소가 전부 채널 차이 1~2(255 중)인 것 22장(장마다 16~303화소) · 눈에 보이게 다른 것 2장.
+  - 눈에 보이게 다른 2장은 캡처 시점 차이다. `my_creator-m-light` 는 탭 줄의 가로 위치가 몇 화소 다르게 찍혔다(고른 탭을 가운데로 옮기는 `MyShell.tsx:138`). 같은 빌드를 세 번 다시 찍으니 어두운 장에서 같은 두 상태가 번갈아 나왔다. `editor_new-m-light` 는 10화소(움직이는 데모 커서).
+  - 1~2 차이 22장도 정리 탓이 아니다. 차이가 난 자리는 셋이다: 데스크톱 왼쪽 메뉴의 고른 항목 옆 3×16화소 · 모바일 탭 줄 · 모바일 (168,563) 언저리 10×38화소. 같은 빌드로 `/my/library` 만 따로 세 번 찍으니 셋은 서로 바이트까지 같았는데, 전체 훑기 때와는 다른 장에서 차이가 났다(전체 훑기 = 데스크톱 밝은 · 어두운 · 모바일 어두운 / 따로 찍기 = 데스크톱 어두운 · 모바일 밝은). 같은 빌드 · 같은 화면도 실행에 따라 이만큼 달라진다.
+- 새 도구 `scripts/shot-compare.mjs`: 캡처 두 폴더 화소 대조, 의존성 없음. `node scripts/shot-compare.mjs <전> <후> [나란히 그림 폴더]`. 결과를 바이트 동일 / 오차 안 / 다름 셋으로 나눠 낸다(오차 = 환경 변수 `TOL`, 기본 12). 인자 없이 부르면 자가 검사만 한다.
+
+정리 후보(담당들이 보류로 남김. 손대지 않음):
+
+- `useWorks.ts` `useWork` · `useTemplates.ts` `templateToResource` · `yjsProvider.ts:767` `syncRemoteUsers`.
+- `InviteShareModal` 의 안 쓰는 `sessionId` prop · `WhisperComposer` `availableGifts`(넘기는 곳 없는 닫힌 길).
+- `lib/motion.ts` `riseIn`(쓰는 곳 0인데 `DESIGN.md` 에 프리셋으로 적혀 있다) · `globals.css` `@keyframes paper-rise`.
+- 옛 코드의 안 쓰는 export 십여 개.
+- 화면 사이 중복: 공유 단추 묶음이 `SharePageClient` 와 `TemplateDetailClient` 에 똑같이 있다.
+
 ### 판정 자료
 
 - 사용자에게 보낸 여덟 개: `.shots/mix/send/`(홈 데스크톱 밝은 · 어두운 · 모바일 / 모션 영상 둘 / 단추 전후 / 자료 종류 데스크톱 · 모바일).
@@ -136,22 +170,25 @@
 
 ## 대기 (사용자 몫)
 
-1. 합친 홈 판정.
-2. 시안 폴더(`src/app/lab/*` · `src/components/lab/*`) 삭제 승인.
-3. 웹게임 · 웹앱을 따로 둔 판단 확인(「커스텀」 해석 포함).
-4. 정책: 작가 책임 문구 · 신고 단추 · 수위.
-5. Supabase 자리: 운영 프로젝트 `bbvuqbzbniappgsxajkd` = 정지(INACTIVE). 무료 2자리는 포도알 · 종이톡이 차지 → pairy DB 를 어디에 둘지.
-6. `SUPABASE_SERVICE_ROLE_KEY` 주입.
-7. Supabase 대시보드 「Allow anonymous sign-ins」 「Allow manual linking」 켜기 + 마이그레이션 적용.
-8. 커밋 · PR 승인. 원래 체크아웃의 미커밋 15파일 처리.
+닫힘(11-29 밤 「예」): 합친 홈 판정 · 스티커 23개 판정 · 커밋.
+
+1. 시안 폴더(`src/app/lab/*` · `src/components/lab/*`) 삭제 승인. 커밋에 들어 있어 지워도 되살릴 수 있다.
+2. 푸시와 PR 승인.
+3. 원래 체크아웃의 미커밋 15파일 처리.
+4. 웹게임 · 웹앱을 따로 둔 판단 확인(「커스텀」 해석 포함).
+5. 정책: 작가 책임 문구 · 신고 단추 · 수위.
+6. Supabase 자리: 운영 프로젝트 `bbvuqbzbniappgsxajkd` = 정지(INACTIVE). 무료 2자리는 포도알 · 종이톡이 차지 → pairy DB 를 어디에 둘지.
+7. `SUPABASE_SERVICE_ROLE_KEY` 주입.
+8. Supabase 대시보드 「Allow anonymous sign-ins」 「Allow manual linking」 켜기 + 마이그레이션 적용.
 9. 약관 · 개인정보처리방침 본문: 「포토카드」 표기 · 구독/환불/판매 조항 없음. 지금은 원문 유지.
-10. 스티커 그림 23개(팩 「장식」 13 · 「메모」 10) 취향 판정. 모음 그림 = `.shots/mix/stickers/sheet.png`.
 
-## 다음 할 일 (홈 판정 뒤)
+## 다음 할 일
 
-1. 옛 모션 부품 정리: `ui/{blob,sparkles,confetti,glass-card,bento-grid,text-reveal}` · `useParticle` · `globals.css` 「옛 유틸」 구역. 목록 = `.shots/dead-code.md`.
-2. 승인 나면 시안 폴더(`lab/*`) 지움.
-3. 커밋 · PR 승인 받기.
+1. 승인 나면 시안 폴더(`lab/*`) 지움.
+2. 승인 나면 푸시 · PR.
+3. 정리 후보(위 「커밋 전 정리 점검」)는 손댈지 따로 정한다.
+
+- 끝남: 옛 모션 부품 정리(11-29 밤, 위 「커밋 전 정리 점검」) · 커밋 `635c6f0`.
 
 정해 둔 것(다시 묻지 않는다): 장면 모션은 홈에만 둔다. 다른 화면은 `DESIGN.md` §3 의 기존 규칙을 따른다. 단추 · 그림자 토큰은 이미 전 화면에 적용됐고 전 화면 훑기로 확인했다(아래 검증).
 
@@ -192,20 +229,23 @@ NEXT_PUBLIC_ALLOW_DEMO_BUILD=1 npx next start -p 3210
 - 자리 표시 URL · KEY 로 빌드하면 브라우저 모드가 **아니게** 된다. `IS_DEMO_MODE` = URL 이나 KEY 가 없을 때다(`src/lib/supabase/client.ts:9`).
 - 개발 서버(`next dev --webpack`)에서는 점검이 흔들린다. 요청 때 재컴파일하는 순간 그 요청이 500 + `SyntaxError: Unexpected end of JSON input` 을 내거나, 열린 화면이 통째로 새로 고쳐져 Playwright 가 `Execution context was destroyed` 로 깨진다(11-29 실측). `.shots` 쓰기 · `scripts` 수정이 원인이라는 가설 둘은 실험으로 기각했다.
 
-## 검증 (11-29 밤 마지막 실행 · 최종 소스 · 프로덕션 번들 · 브라우저 모드)
+- 화면 캡처 전후 대조: `node scripts/shot-compare.mjs <전> <후> [나란히 그림 폴더]`.
+
+## 검증 (11-29 밤 정리 뒤 마지막 실행 · 최종 소스 · 프로덕션 번들 · 브라우저 모드)
 
 | 명령 | 결과 |
 |---|---|
-| `npx tsc --noEmit` | 통과 |
-| `npx eslint . --quiet` | 통과 |
-| `npx jest src --silent` | 40묶음 515건 통과 |
+| `npx tsc --noEmit` | 오류 0 |
+| `npx eslint .` | 오류 0(경고 20, 옛 코드) |
+| `npx jest src --silent` | 38묶음 465건 통과(죽은 시험 두 묶음 50건을 지워 40묶음 515건에서 줄었다) |
 | `NEXT_PUBLIC_ALLOW_DEMO_BUILD=1 npm run build` | 통과(경로 46) |
 | `PLAYWRIGHT_PORT=3210 npx playwright test --project=chromium --workers=1` | 37건 통과 |
 | `node scripts/editor-drive.mjs <outDir>` | 실패 0 / 단계 36 · 콘솔 오류 0 |
 | `node scripts/stickers/check.mjs` | 장식 13 · 메모 10 전부 뜨고 붙음 · 내보내기 1000×1000 · 오류 0(데스크톱 · 모바일) |
 | `node scripts/sweep.mjs <outDir>` | 136화면(34경로 × 밝은 · 어두운 × 데스크톱 · 모바일) 걸린 것 0. 전부 200 |
 
-- `npx jest`(경로 없이)는 `.shots/mix/panel-fix/eb/eb.test.tsx`(하위 담당의 임시 시험)가 섞여 41묶음 516건으로 나온다. 수를 적을 땐 `npx jest src`.
+- 정리 전후 전 화면 캡처 136장 화소 대조: 바이트 동일 112 · 채널 차이 1~2 가 22 · 캡처 시점 차이 2(위 「커밋 전 정리 점검」).
+- `npx jest`(경로 없이)는 `.shots/mix/panel-fix/eb/eb.test.tsx`(하위 담당의 임시 시험)가 섞여 수가 달라진다. 수를 적을 땐 `npx jest src`.
 - jest 간헐 실패 하나를 고쳤다(낮). jsdom 에 `scrollIntoView` 가 없어 `EditorSidebar` 의 지연 호출이 다른 시험 도중 터졌다 → `jest.setup.js` 에 목 한 줄.
 
 ## 미검증

@@ -149,6 +149,7 @@
 - 안 쓰는 에디터 파일: `ExportDialog` · `CollabPanel` · `InviteModal` · `canvas/ZoneSelector` · `LayerPanel` · `ColorPresets` · `lib/utils/psdParser.ts`(+ 의존성 `@webtoon/psd`).
 - 새 디자인이 안 쓰는 장식 부품: `sparkles` · `blob` · `glass-card` · `bento-grid` · `text-reveal` · `confetti` · `onboarding`(쓰는 곳 확인 뒤) · `badge`(게이미피케이션 보류분은 남김).
 - `globals.css`의 안 쓰는 키프레임 · 유틸. `public/`의 Next 기본 SVG 5개.
+- 11-29 밤 정리 점검에서 `sparkles` · `blob` · `glass-card` · `bento-grid` · `text-reveal` · `confetti` 와 `globals.css` 옛 유틸 대부분을 지웠다. 남긴 것 · 검증 = `STATUS.md` 「커밋 전 정리 점검」.
 
 ## 9. 순서와 소유
 
