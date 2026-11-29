@@ -41,11 +41,11 @@ describe('Skeleton', () => {
     expect(element).toHaveAttribute('aria-hidden', 'true')
   })
 
-  it('aria-label="Loading..."이 적용된다', () => {
+  it('aria-label="불러오는 중"이 적용된다', () => {
     render(<Skeleton data-testid="skeleton" />)
     const element = screen.getByTestId('skeleton')
 
-    expect(element).toHaveAttribute('aria-label', 'Loading...')
+    expect(element).toHaveAttribute('aria-label', '불러오는 중')
   })
 
   describe('variant props', () => {
@@ -109,11 +109,12 @@ describe('Skeleton', () => {
   })
 
   describe('animate prop', () => {
-    it('animate=true일 때 shimmer 클래스가 적용된다', () => {
+    it('animate=true여도 shimmer 없이 옅은 면만 보인다(깜빡임 금지)', () => {
       render(<Skeleton animate={true} data-testid="skeleton" />)
       const element = screen.getByTestId('skeleton')
 
-      expect(element).toHaveClass('skeleton-shimmer')
+      expect(element).not.toHaveClass('skeleton-shimmer')
+      expect(element).toHaveClass('bg-paper-sunk')
     })
 
     it('animate=false일 때 shimmer 클래스가 적용되지 않는다', () => {
@@ -129,14 +130,14 @@ describe('Skeleton', () => {
       render(<Skeleton dark={true} data-testid="skeleton" />)
       const element = screen.getByTestId('skeleton')
 
-      expect(element).toHaveClass('bg-gray-700')
+      expect(element).toHaveClass('bg-line')
     })
 
-    it('dark=false일 때 기본 그라데이션이 적용된다', () => {
+    it('dark=false일 때 종이 꺼진 면이 적용된다', () => {
       render(<Skeleton dark={false} data-testid="skeleton" />)
       const element = screen.getByTestId('skeleton')
 
-      expect(element).toHaveClass('bg-gradient-to-r')
+      expect(element).toHaveClass('bg-paper-sunk')
     })
   })
 
@@ -295,7 +296,7 @@ describe('SkeletonCard', () => {
     const element = screen.getByTestId('skeleton-card')
 
     expect(element).toBeInTheDocument()
-    expect(element).toHaveClass('bg-white', 'rounded-[20px]')
+    expect(element).toHaveClass('bg-card', 'rounded-[20px]')
   })
 
   it('hasImage=true일 때 이미지 영역이 렌더링된다', () => {
@@ -516,6 +517,6 @@ describe('접근성', () => {
     render(<Skeleton data-testid="skeleton" />)
     const element = screen.getByTestId('skeleton')
 
-    expect(element).toHaveAttribute('aria-label', 'Loading...')
+    expect(element).toHaveAttribute('aria-label', '불러오는 중')
   })
 })

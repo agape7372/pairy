@@ -1,33 +1,27 @@
 'use client'
 
-import { useState, useCallback } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
-import Link from 'next/link'
-import {
-  ArrowLeft,
-  Plus,
-  Trash2,
-  GripVertical,
-  Save,
-  Eye,
-  X,
-} from 'lucide-react'
-import { Button, Modal, useToast } from '@/components/ui'
-import { cn } from '@/lib/utils/cn'
+import { Plus, Trash2, X } from 'lucide-react'
+import { Button, Chip, EmptyState, Input, PairDots, useToast } from '@/components/ui'
 import { IS_DEMO_MODE, createClient } from '@/lib/supabase/client'
 import { saveCustomTemplate } from '@/lib/utils/customTemplateStorage'
+import { convertToTemplate, type ParsedPSD } from '@/lib/utils/agPsdParser'
 import { dataUrlToBlob } from '@/hooks/useResources'
+import { useUser } from '@/hooks/useUser'
+import { editorHref } from '@/lib/routes'
 import type { Json } from '@/types/database.types'
 import PSDUploader from '@/components/editor/psd/PSDUploader'
-import PSDCanvas from '@/components/editor/psd/PSDCanvas'
+import PSDLayerList, { defaultLayerIds, selectableLayers } from '@/components/editor/psd/PSDLayerList'
+import PSDCanvas, { type PSDLayerData } from '@/components/editor/psd/PSDCanvas'
+import { StepShell } from '@/components/upload/StepShell'
+import { PageHeader, pageColumn } from '@/components/ui/page-header'
+import { Field, SummaryRow, textareaClass } from '@/components/upload/Field'
+import { shrinkImage } from '@/components/upload/shrinkImage'
 
-// 이모지 옵션
-const EMOJI_OPTIONS = ['💕', '✨', '🌙', '🍀', '🔺', '📋', '🌸', '🥥', '💜', '🎀', '⭐', '🌈', '🎨', '🎭', '🎮', '🎵']
-
-// 태그 옵션
 const TAG_OPTIONS = ['커플', '친구', '관계도', '프로필', '1인용', '2인용', '3인용+', 'OC', '팬아트']
+const BLANK_SIZE = { width: 600, height: 400 }
 
-// 슬롯 타입
 interface TemplateSlot {
   id: string
   label: string
@@ -37,722 +31,694 @@ interface TemplateSlot {
   height: number
 }
 
-// 필드 타입
+/** 글 자리. 에디터는 글 자리만 읽는다(옛 「이미지」 종류는 에디터가 버려서 뺐다) */
 interface TemplateField {
   id: string
   slotId: string
   label: string
-  type: 'text' | 'image'
+  type: 'text'
+  /** 글 자리 상자(문서 좌표 · 왼위) — 에디터에 이 자리 그대로 나온다 */
+  x: number
+  y: number
+  width: number
+  height: number
+  /** 처음 보이는 글(PSD 글 레이어 내용) */
+  defaultValue?: string
 }
+
+type Pricing = 'free' | 'paid'
+
+const uid = () => Math.random().toString(36).slice(2, 8)
+
+/** 두 칸(A · B) 기본 배치 */
+function blankSlots(size: { width: number; height: number }): TemplateSlot[] {
+  return ['A', 'B'].map((n, i) => ({
+    id: `slot_${i + 1}`,
+    label: `캐릭터 ${n}`,
+    x: Math.round(size.width * (i === 0 ? 0.05 : 0.55)),
+    y: Math.round(size.height * 0.1),
+    width: Math.round(size.width * 0.4),
+    height: Math.round(size.height * 0.8),
+  }))
+}
+
+/** 칸 아래쪽에 n번째 글 자리 상자(아래에서 위로 쌓는다) */
+function fieldBoxIn(slot: TemplateSlot, n: number) {
+  const height = Math.max(16, Math.min(32, Math.round(slot.height / 6)))
+  const width = Math.max(24, Math.min(slot.width - 16, 240))
+  return {
+    x: Math.round(slot.x + (slot.width - width) / 2),
+    y: Math.max(slot.y, Math.round(slot.y + slot.height - 12 - (n + 1) * (height + 6))),
+    width,
+    height,
+  }
+}
+
+function nameField(slot: TemplateSlot): TemplateField {
+  return { id: `name_${slot.id}`, slotId: slot.id, label: '이름', type: 'text', ...fieldBoxIn(slot, 0) }
+}
+
+const STEPS_SERVER =['파일', '칸 · 글 자리', '정보 · 가격', '확인']
+const STEPS_BROWSER = ['파일', '칸 · 글 자리', '정보', '확인']
 
 export default function NewTemplatePage() {
   const router = useRouter()
   const toast = useToast()
+  const { user, isLoading: isUserLoading } = useUser()
 
-  // 템플릿 기본 정보
+  const [step, setStep] = useState(0)
+
+  // ① 파일
+  const [psd, setPsd] = useState<{ parsed: ParsedPSD; fileName: string } | null>(null)
+  const [selectedLayerIds, setSelectedLayerIds] = useState<Set<string>>(new Set())
+  /** 파일 · 레이어 고르기가 바뀌어 칸을 다시 만들어야 하는지 */
+  const [needsConvert, setNeedsConvert] = useState(false)
+  const [isBlank, setIsBlank] = useState(false)
+
+  // ② 칸 · 글 자리
+  const [canvasSize, setCanvasSize] = useState(BLANK_SIZE)
+  const [compositeImage, setCompositeImage] = useState<string | undefined>()
+  const [psdLayers, setPsdLayers] = useState<PSDLayerData[]>([])
+  const [slots, setSlots] = useState<TemplateSlot[]>([])
+  const [fields, setFields] = useState<TemplateField[]>([])
+  const [selectedSlot, setSelectedSlot] = useState<string | null>(null)
+
+  // ③ 정보 · 가격
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
-  const [selectedEmoji, setSelectedEmoji] = useState('💕')
   const [selectedTags, setSelectedTags] = useState<string[]>([])
+  const [pricing, setPricing] = useState<Pricing>('free')
+  const [price, setPrice] = useState('')
 
-  // 슬롯과 필드
-  const [slots, setSlots] = useState<TemplateSlot[]>([
-    { id: 'slot1', label: '슬롯 1', x: 50, y: 50, width: 200, height: 280 },
-  ])
-  const [fields, setFields] = useState<TemplateField[]>([
-    { id: 'name1', slotId: 'slot1', label: '이름', type: 'text' },
-  ])
-
-  // UI 상태
-  const [selectedSlot, setSelectedSlot] = useState<string | null>('slot1')
-  const [showPreview, setShowPreview] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
 
-  // 캔버스 크기 (PSD에서 가져오거나 기본값 사용)
-  const [canvasSize, setCanvasSize] = useState({ width: 600, height: 400 })
+  const steps = IS_DEMO_MODE ? STEPS_BROWSER : STEPS_SERVER
+  const priceValue = Number(price)
+  const isPaid = !IS_DEMO_MODE && pricing === 'paid'
 
-  // PSD 이미지 데이터
-  const [compositeImage, setCompositeImage] = useState<string | undefined>()
-  const [psdLayers, setPsdLayers] = useState<Array<{
-    id: string
-    name: string
-    imageUrl?: string
-    x: number
-    y: number
-    width: number
-    height: number
-    visible: boolean
-  }>>([])
-  const hasPsdImage = Boolean(compositeImage || psdLayers.length > 0)
+  // ---------- ① 파일 ----------
+  const handleParsed = useCallback((parsed: ParsedPSD, fileName: string) => {
+    setPsd({ parsed, fileName })
+    setSelectedLayerIds(defaultLayerIds(parsed))
+    setNeedsConvert(true)
+    setIsBlank(false)
+  }, [])
 
-  // 태그 토글
-  const toggleTag = (tag: string) => {
-    setSelectedTags((prev) =>
-      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
-    )
+  const toggleLayer = useCallback((id: string) => {
+    setSelectedLayerIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+    setNeedsConvert(true)
+  }, [])
+
+  const pickable = psd ? selectableLayers(psd.parsed) : []
+
+  const startBlank = () => {
+    setPsd(null)
+    setIsBlank(true)
+    setNeedsConvert(false)
+    setCanvasSize(BLANK_SIZE)
+    setCompositeImage(undefined)
+    setPsdLayers([])
+    const next = blankSlots(BLANK_SIZE)
+    setSlots(next)
+    setFields(next.map(nameField))
+    setSelectedSlot(next[0].id)
+    setStep(1)
   }
 
-  // 슬롯 추가
-  const addSlot = () => {
-    const newId = `slot${slots.length + 1}`
-    const newSlot: TemplateSlot = {
-      id: newId,
-      label: `슬롯 ${slots.length + 1}`,
-      x: 50 + slots.length * 30,
-      y: 50 + slots.length * 30,
-      width: 200,
-      height: 280,
-    }
-    setSlots([...slots, newSlot])
-    setSelectedSlot(newId)
-    // 기본 필드 추가
-    setFields([...fields, { id: `name_${newId}`, slotId: newId, label: '이름', type: 'text' }])
-  }
-
-  // 슬롯 삭제
-  const removeSlot = (slotId: string) => {
-    if (slots.length <= 1) return
-    setSlots(slots.filter((s) => s.id !== slotId))
-    setFields(fields.filter((f) => f.slotId !== slotId))
-    if (selectedSlot === slotId) {
-      setSelectedSlot(slots[0]?.id || null)
-    }
-  }
-
-  // 슬롯 업데이트
-  const updateSlot = (slotId: string, updates: Partial<TemplateSlot>) => {
-    setSlots(slots.map((s) => (s.id === slotId ? { ...s, ...updates } : s)))
-  }
-
-  // 필드 추가
-  const addField = (slotId: string) => {
-    const slotFields = fields.filter((f) => f.slotId === slotId)
-    const newField: TemplateField = {
-      id: `field_${slotId}_${slotFields.length + 1}`,
-      slotId,
-      label: `필드 ${slotFields.length + 1}`,
-      type: 'text',
-    }
-    setFields([...fields, newField])
-  }
-
-  // 필드 삭제
-  const removeField = (fieldId: string) => {
-    setFields(fields.filter((f) => f.id !== fieldId))
-  }
-
-  // 필드 업데이트
-  const updateField = (fieldId: string, updates: Partial<TemplateField>) => {
-    setFields(fields.map((f) => (f.id === fieldId ? { ...f, ...updates } : f)))
-  }
-
-  // PSD 변환 결과 적용
-  const handlePSDConvert = useCallback((data: {
-    documentSize: {
-      width: number
-      height: number
-    }
-    compositeImage?: string
-    slots: Array<{
-      id: string
-      label: string
-      x: number
-      y: number
-      width: number
-      height: number
-    }>
-    fields: Array<{
-      id: string
-      slotId: string
-      label: string
-      type: 'text' | 'color'
-      x: number
-      y: number
-      width: number
-      height: number
-      defaultValue?: string
-    }>
-    allLayers: Array<{
-      id: string
-      name: string
-      imageUrl?: string
-      x: number
-      y: number
-      width: number
-      height: number
-      visible: boolean
-    }>
-  }) => {
-    // PSD 문서 크기 저장
-    setCanvasSize(data.documentSize)
-
-    // PSD 이미지 데이터 저장
-    setCompositeImage(data.compositeImage)
-    setPsdLayers(data.allLayers)
-
-    // 슬롯 위치는 PSD 원본 좌표 그대로 사용 (미리보기에서 스케일링)
-    const newSlots: TemplateSlot[] = data.slots.map((s) => ({
-      id: s.id,
-      label: s.label,
-      x: s.x,
-      y: s.y,
-      width: s.width,
-      height: s.height,
+  /** PSD 에서 칸 · 글 자리 만들기(고르기가 바뀌었을 때만 — 손본 칸을 덮지 않게) */
+  const convertPsd = () => {
+    if (!psd || !needsConvert) return
+    const data = convertToTemplate(psd.parsed, Array.from(selectedLayerIds))
+    const nextSlots: TemplateSlot[] = data.slots.map(({ id, label, x, y, width, height }) => ({
+      id,
+      label,
+      x: Math.round(x),
+      y: Math.round(y),
+      width: Math.round(width),
+      height: Math.round(height),
     }))
-
-    const newFields: TemplateField[] = data.fields.map((f) => ({
+    const nextFields: TemplateField[] = data.fields.map((f) => ({
       id: f.id,
       slotId: f.slotId,
       label: f.label,
-      type: f.type === 'color' ? 'text' : f.type, // color는 text로 매핑
+      type: 'text',
+      x: Math.round(f.x),
+      y: Math.round(f.y),
+      width: Math.max(Math.round(f.width), 24),
+      height: Math.max(Math.round(f.height), 16),
+      defaultValue: f.defaultValue,
     }))
+    if (nextFields.length === 0) nextSlots.forEach((s) => nextFields.push(nameField(s)))
+    setCanvasSize(data.documentSize)
+    setCompositeImage(data.compositeImage)
+    setPsdLayers(data.allLayers)
+    setSlots(nextSlots)
+    setFields(nextFields)
+    setSelectedSlot(nextSlots[0]?.id ?? null)
+    setNeedsConvert(false)
+  }
 
-    // 슬롯이 없으면 기본 슬롯 생성
-    if (newSlots.length === 0) {
-      newSlots.push({
-        id: 'slot1',
-        label: '슬롯 1',
-        x: data.documentSize.width * 0.1,
-        y: data.documentSize.height * 0.1,
-        width: data.documentSize.width * 0.3,
-        height: data.documentSize.height * 0.6,
-      })
+  // ---------- ② 칸 · 글 자리 ----------
+  /** 칸을 옮기면 그 칸의 글 자리도 같이 옮긴다 */
+  const updateSlot = (slotId: string, updates: Partial<TemplateSlot>) => {
+    const old = slots.find((s) => s.id === slotId)
+    const dx = old && updates.x != null ? updates.x - old.x : 0
+    const dy = old && updates.y != null ? updates.y - old.y : 0
+    setSlots((prev) => prev.map((s) => (s.id === slotId ? { ...s, ...updates } : s)))
+    if (dx || dy) {
+      setFields((prev) => prev.map((f) => (f.slotId === slotId ? { ...f, x: f.x + dx, y: f.y + dy } : f)))
     }
+  }
 
-    // 필드가 없으면 기본 필드 생성
-    if (newFields.length === 0) {
-      newFields.push({
-        id: 'name_slot1',
-        slotId: newSlots[0].id,
-        label: '이름',
+  const moveField = (fieldId: string, pos: { x: number; y: number }) =>
+    setFields((prev) => prev.map((f) => (f.id === fieldId ? { ...f, ...pos } : f)))
+
+  const addSlot = () => {
+    const id = `slot_${uid()}`
+    const w = Math.round(canvasSize.width * 0.3)
+    const h = Math.round(canvasSize.height * 0.5)
+    const slot = {
+      id,
+      label: '',
+      x: Math.round((canvasSize.width - w) / 2),
+      y: Math.round((canvasSize.height - h) / 2),
+      width: w,
+      height: h,
+    }
+    setSlots((prev) => [...prev, { ...slot, label: `칸 ${prev.length + 1}` }])
+    setFields((prev) => [...prev, nameField(slot)])
+    setSelectedSlot(id)
+  }
+
+  const removeSlot = (slotId: string) => {
+    if (slots.length <= 1) return
+    const rest = slots.filter((s) => s.id !== slotId)
+    setSlots(rest)
+    setFields((prev) => prev.filter((f) => f.slotId !== slotId))
+    setSelectedSlot(rest[0]?.id ?? null)
+  }
+
+  const addField = (slotId: string) => {
+    const slot = slots.find((s) => s.id === slotId)
+    if (!slot) return
+    setFields((prev) => [
+      ...prev,
+      {
+        id: `field_${slotId}_${uid()}`,
+        slotId,
+        label: '',
         type: 'text',
-      })
-    }
+        ...fieldBoxIn(slot, prev.filter((f) => f.slotId === slotId).length),
+      },
+    ])
+  }
 
-    setSlots(newSlots)
-    setFields(newFields)
-    setSelectedSlot(newSlots[0]?.id || null)
-    toast.success(`${newSlots.length}개의 슬롯과 ${newFields.length}개의 필드가 생성되었습니다!`)
-  }, [toast])
+  const updateField = (fieldId: string, label: string) =>
+    setFields((prev) => prev.map((f) => (f.id === fieldId ? { ...f, label } : f)))
 
-  // 저장
+  const removeField = (fieldId: string) => setFields((prev) => prev.filter((f) => f.id !== fieldId))
+
+  /** 숫자 칸: 문서 밖으로 나가지 않게 */
+  const setSlotNumber = (slot: TemplateSlot, key: 'x' | 'y' | 'width' | 'height', raw: string) => {
+    const n = Math.round(Number(raw))
+    if (!Number.isFinite(n)) return
+    const maxW = canvasSize.width
+    const maxH = canvasSize.height
+    let v: number
+    if (key === 'x') v = Math.min(Math.max(n, 0), maxW - slot.width)
+    else if (key === 'y') v = Math.min(Math.max(n, 0), maxH - slot.height)
+    else if (key === 'width') v = Math.min(Math.max(n, 10), maxW - slot.x)
+    else v = Math.min(Math.max(n, 10), maxH - slot.y)
+    updateSlot(slot.id, { [key]: v })
+  }
+
+  const toggleTag = (tag: string) =>
+    setSelectedTags((prev) => (prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]))
+
+  // ---------- ④ 저장 ----------
   const handleSave = async () => {
-    if (!title.trim()) {
-      toast.warning('템플릿 이름을 입력해주세요.')
-      return
-    }
-    if (slots.length === 0) {
-      toast.warning('최소 하나의 슬롯을 추가해주세요.')
-      return
-    }
-
+    if (!title.trim() || slots.length === 0) return
     setIsSaving(true)
     try {
+      const preview = compositeImage ? await shrinkImage(compositeImage) : undefined
+      // 에디터는 합성 그림만 쓴다 — 레이어 그림(dataURL)은 용량만 먹어서 메타만 남긴다
+      const layerMeta = psdLayers.map(({ id, name, x, y, width, height, visible }) => ({
+        id,
+        name,
+        x,
+        y,
+        width,
+        height,
+        visible,
+      }))
+      const cleanFields = fields.map((f) => ({ ...f, label: f.label.trim() || '글' }))
+
       if (IS_DEMO_MODE) {
-        // 데모 모드: localStorage에 커스텀 템플릿 저장
         const result = saveCustomTemplate({
           title: title.trim(),
           description: description.trim(),
-          emoji: selectedEmoji,
+          emoji: '',
           tags: selectedTags,
           canvasSize,
-          compositeImage,
+          compositeImage: preview,
           slots,
-          fields,
-          layers: psdLayers,
+          fields: cleanFields,
+          layers: layerMeta,
         })
-
         if (result.success && result.templateId) {
-          toast.success('템플릿이 저장되었습니다!')
-          // 저장된 템플릿으로 에디터 열기 (static export 호환)
+          toast.success('틀을 올렸어요')
           router.push(`/canvas-editor/custom?id=${result.templateId}`)
         } else {
-          toast.error(result.error || '저장에 실패했습니다.')
+          toast.error('이 브라우저에 저장할 자리가 모자라요')
         }
         return
       }
 
-      // 실서버 저장 (M5/F-16a): preview 업로드 → templates insert
       const supabase = createClient()
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) {
-        toast.warning('로그인 후 저장할 수 있어요.')
+      const {
+        data: { user: authUser },
+      } = await supabase.auth.getUser()
+      if (!authUser) {
+        toast.warning('로그인이 필요해요')
         return
       }
 
-      // 미리보기 업로드 (compositeImage 없으면 빈 URL 로 저장)
       let previewUrl = ''
-      if (compositeImage) {
-        const blob = dataUrlToBlob(compositeImage)
+      if (preview) {
+        const blob = dataUrlToBlob(preview)
         const ext = blob.type.split('/')[1] ?? 'png'
-        const path = `${user.id}/${Date.now()}_preview.${ext}`
+        const path = `${authUser.id}/${Date.now()}_preview.${ext}`
         const { data: uploaded, error: uploadError } = await supabase.storage
           .from('templates')
           .upload(path, blob, { cacheControl: '3600', upsert: false })
         if (uploadError) {
-          toast.error(`미리보기 업로드 실패: ${uploadError.message}`)
+          console.error('Failed to upload template preview:', uploadError)
+          toast.error('미리 보기를 올리지 못했어요. 다시 시도해 주세요')
           return
         }
         previewUrl = supabase.storage.from('templates').getPublicUrl(uploaded.path).data.publicUrl
       }
 
-      // editor_data: 슬롯/필드/캔버스 구조. PSD 레이어 이미지(dataURL)는 용량상 제외 —
-      // 레이어 메타만 저장하고 시각 결과는 previewUrl 이 담는다.
-      const { error: insertError } = await supabase.from('templates').insert({
-        creator_id: user.id,
-        title: title.trim(),
-        description: description.trim(),
-        preview_url: previewUrl,
-        editor_data: {
-          emoji: selectedEmoji,
-          tags: selectedTags,
-          canvasSize,
-          slots,
-          fields,
-          // PSD 레이어 이미지(dataURL)는 용량상 제외 — 메타만
-          layers: psdLayers.map((l) => ({
-            id: l.id, name: l.name, x: l.x, y: l.y,
-            width: l.width, height: l.height, visible: l.visible,
-          })),
-        } as unknown as Json,
-        participant_count: slots.length,
-        is_public: true,
-        is_premium: false,
-        price: 0,
-        pricing_type: 'free',
-      })
+      const { data: inserted, error: insertError } = await supabase
+        .from('templates')
+        .insert({
+          creator_id: authUser.id,
+          title: title.trim(),
+          description: description.trim(),
+          preview_url: previewUrl,
+          editor_data: {
+            tags: selectedTags,
+            canvasSize,
+            slots,
+            fields: cleanFields,
+            layers: layerMeta,
+          } as unknown as Json,
+          participant_count: slots.length,
+          is_public: true,
+          is_premium: false,
+          price: isPaid ? priceValue : 0,
+          pricing_type: isPaid ? 'paid' : 'free',
+        })
+        .select('id')
+        .single()
 
-      if (insertError) {
-        toast.error(`저장에 실패했어요: ${insertError.message}`)
+      if (insertError || !inserted) {
+        console.error('Failed to insert template:', insertError)
+        toast.error('올리지 못했어요. 다시 시도해 주세요')
         return
       }
-
-      toast.success('틀이 게시됐어요! 에디터의 틀 선택에서 사용할 수 있어요.')
-      router.push('/templates')
+      toast.success('틀을 올렸어요')
+      router.push(editorHref(inserted.id))
     } catch (err) {
       console.error('Failed to save template:', err)
-      toast.error('저장에 실패했습니다. 다시 시도해주세요.')
+      toast.error('올리지 못했어요. 다시 시도해 주세요')
     } finally {
       setIsSaving(false)
     }
   }
 
-  const currentSlotFields = selectedSlot ? fields.filter((f) => f.slotId === selectedSlot) : []
-
-  return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <header className="bg-white border-b border-gray-200 px-4 py-3 sticky top-0 z-30">
-        <div className="max-w-[1200px] mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <Link
-              href="/templates"
-              className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
-            >
-              <ArrowLeft className="w-5 h-5" />
-            </Link>
-            <h1 className="text-lg font-semibold text-gray-900">새 템플릿 만들기</h1>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => setShowPreview(true)}>
-              <Eye className="w-4 h-4 mr-1" />
-              미리보기
-            </Button>
-            <Button size="sm" onClick={handleSave} disabled={isSaving}>
-              <Save className="w-4 h-4 mr-1" />
-              {isSaving ? '저장 중...' : '저장'}
-            </Button>
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-[1200px] mx-auto px-4 py-8">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* 왼쪽: 기본 정보 */}
-          <div className="lg:col-span-1 space-y-6">
-            {/* 기본 정보 카드 */}
-            <div className="bg-white rounded-[20px] border border-gray-200 p-6">
-              <h2 className="text-sm font-semibold text-gray-900 mb-4">기본 정보</h2>
-
-              {/* 이모지 선택 */}
-              <div className="mb-4">
-                <label className="block text-xs font-medium text-gray-500 mb-2">
-                  아이콘
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {EMOJI_OPTIONS.map((emoji) => (
-                    <button
-                      key={emoji}
-                      onClick={() => setSelectedEmoji(emoji)}
-                      className={cn(
-                        'w-10 h-10 rounded-xl text-xl flex items-center justify-center transition-all',
-                        selectedEmoji === emoji
-                          ? 'bg-primary-200 ring-2 ring-primary-400'
-                          : 'bg-gray-100 hover:bg-gray-200'
-                      )}
-                    >
-                      {emoji}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* 제목 */}
-              <div className="mb-4">
-                <label className="block text-xs font-medium text-gray-500 mb-2">
-                  템플릿 이름 *
-                </label>
-                <input
-                  type="text"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="예: 커플 프로필 틀"
-                  className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary-300 focus:border-transparent"
-                  maxLength={30}
-                />
-              </div>
-
-              {/* 설명 */}
-              <div className="mb-4">
-                <label className="block text-xs font-medium text-gray-500 mb-2">
-                  설명 (선택)
-                </label>
-                <textarea
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="템플릿에 대한 설명을 입력하세요"
-                  rows={3}
-                  className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary-300 focus:border-transparent resize-none"
-                  maxLength={100}
-                />
-              </div>
-
-              {/* 태그 */}
-              <div>
-                <label className="block text-xs font-medium text-gray-500 mb-2">
-                  태그
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {TAG_OPTIONS.map((tag) => (
-                    <button
-                      key={tag}
-                      onClick={() => toggleTag(tag)}
-                      className={cn(
-                        'px-3 py-1.5 rounded-full text-xs font-medium transition-all',
-                        selectedTags.includes(tag)
-                          ? 'bg-primary-400 text-white'
-                          : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                      )}
-                    >
-                      {tag}
-                    </button>
-                  ))}
-                </div>
-              </div>
+  // ---------- 계정 ----------
+  if (!IS_DEMO_MODE && (isUserLoading || !user)) {
+    return (
+      <div>
+        <PageHeader title="틀 올리기" width="mid" />
+        <div className={`${pageColumn('mid')} pb-12 pt-6 md:pb-16 md:pt-8`}>
+          {isUserLoading ? (
+            <div className="flex justify-center py-16">
+              <PairDots />
             </div>
-
-            {/* PSD/CLIP 업로드 */}
-            <PSDUploader
-              onConvert={handlePSDConvert}
+          ) : (
+            <EmptyState
+              title="로그인이 필요해요"
+              actionLabel="로그인"
+              actionHref={`/login?redirectTo=${encodeURIComponent('/templates/new')}`}
             />
+          )}
+        </div>
+      </div>
+    )
+  }
 
-            {/* 슬롯 목록 카드 */}
-            <div className="bg-white rounded-[20px] border border-gray-200 p-6">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-sm font-semibold text-gray-900">슬롯 ({slots.length})</h2>
-                <Button variant="ghost" size="sm" onClick={addSlot}>
-                  <Plus className="w-4 h-4 mr-1" />
+  // ---------- 단계별 화면 ----------
+  let canNext = !isSaving
+  if (step === 0) canNext = Boolean(psd ? selectedLayerIds.size > 0 : isBlank)
+  else if (step === 1) canNext = slots.length > 0
+  else if (step === 2) canNext = title.trim().length > 0 && (!isPaid || priceValue > 0)
+
+  const goNext = () => {
+    if (step === 0) convertPsd()
+    if (step === 3) {
+      handleSave()
+      return
+    }
+    setStep((s) => s + 1)
+  }
+
+  const canvasProps = {
+    width: canvasSize.width,
+    height: canvasSize.height,
+    compositeImage,
+    layers: psdLayers,
+    slots,
+    fields,
+  }
+
+  let preview: ReactNode = null
+  let form: ReactNode = null
+
+  if (step === 0) {
+    if (psd) {
+      preview = (
+        <div className="space-y-3">
+          <PSDCanvas
+            width={psd.parsed.width}
+            height={psd.parsed.height}
+            compositeImage={psd.parsed.compositeImage}
+            layers={psd.parsed.layers.map((l) => ({
+              id: l.id,
+              name: l.name,
+              imageUrl: l.imageUrl,
+              x: l.bounds.left,
+              y: l.bounds.top,
+              width: l.bounds.width,
+              height: l.bounds.height,
+              visible: l.visible,
+            }))}
+            showOverlay={false}
+          />
+          <p className="flex items-center justify-between gap-3 px-1 text-[13px] text-ink-soft">
+            <span className="min-w-0 truncate font-semibold text-ink">{psd.fileName}</span>
+            <span className="shrink-0 tabular-nums">
+              {psd.parsed.width}×{psd.parsed.height}
+            </span>
+          </p>
+        </div>
+      )
+      form = (
+        <>
+          <Field
+            label="레이어"
+            aside={
+              <span className="flex items-center gap-1">
+                <span className="mr-1 text-[13px] tabular-nums text-ink-faint">
+                  {selectedLayerIds.size}/{pickable.length}
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="-mr-3 h-8 px-3"
+                  onClick={() => {
+                    setSelectedLayerIds(
+                      selectedLayerIds.size === pickable.length
+                        ? new Set()
+                        : new Set(pickable.map((l) => l.id))
+                    )
+                    setNeedsConvert(true)
+                  }}
+                >
+                  {selectedLayerIds.size === pickable.length ? '모두 해제' : '모두 고르기'}
+                </Button>
+              </span>
+            }
+          >
+            <PSDLayerList layerTree={psd.parsed.layerTree} selectedIds={selectedLayerIds} onToggle={toggleLayer} />
+          </Field>
+          <p className="text-[13px] text-ink-faint">이름이 A · B 인 레이어 = 칸 자리</p>
+          <Button variant="secondary" size="sm" onClick={() => setPsd(null)}>
+            다른 파일
+          </Button>
+        </>
+      )
+    } else {
+      form = (
+        <>
+          <PSDUploader onParsed={handleParsed} />
+          <div className="flex justify-center">
+            <Button variant="ghost" size="sm" onClick={startBlank}>
+              빈 종이로 시작
+            </Button>
+          </div>
+        </>
+      )
+    }
+  }
+
+  const current = slots.find((s) => s.id === selectedSlot) ?? null
+
+  if (step === 1) {
+    preview = (
+      <PSDCanvas
+        {...canvasProps}
+        selectedSlotId={selectedSlot ?? undefined}
+        onSlotSelect={setSelectedSlot}
+        onSlotMove={(id, pos) => updateSlot(id, pos)}
+        onFieldMove={moveField}
+      />
+    )
+    form = (
+      <>
+        <Field label="칸">
+          <div className="flex flex-wrap gap-2">
+            {slots.map((s, i) => (
+              <Chip key={s.id} size="sm" selected={s.id === selectedSlot} onClick={() => setSelectedSlot(s.id)}>
+                <span
+                  aria-hidden="true"
+                  className={`size-2.5 rounded-full border border-on-sticker ${i === 0 ? 'bg-sticker-pink' : 'bg-sticker-mint'}`}
+                />
+                <span className="max-w-[120px] truncate">{s.label || `칸 ${i + 1}`}</span>
+              </Chip>
+            ))}
+            <Chip size="sm" onClick={addSlot} aria-label="칸 추가">
+              <Plus className="size-3.5" aria-hidden="true" />칸
+            </Chip>
+          </div>
+        </Field>
+
+        {current && (
+          <>
+            <Field
+              label="칸 이름"
+              htmlFor="slot-label"
+              aside={
+                slots.length > 1 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => removeSlot(current.id)}
+                    className="-mr-3 h-8 px-3 text-error-dark"
+                  >
+                    <Trash2 className="size-3.5" aria-hidden="true" />
+                    칸 지우기
+                  </Button>
+                )
+              }
+            >
+              <Input
+                id="slot-label"
+                value={current.label}
+                maxLength={20}
+                onChange={(e) => updateSlot(current.id, { label: e.target.value })}
+              />
+            </Field>
+
+            <Field label="자리 · 크기">
+              <div className="grid grid-cols-4 gap-2">
+                {(
+                  [
+                    ['x', 'X'],
+                    ['y', 'Y'],
+                    ['width', '너비'],
+                    ['height', '높이'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <label key={key} className="min-w-0">
+                    <span className="mb-1 block text-center text-[12px] font-semibold text-ink-faint">{label}</span>
+                    <Input
+                      type="number"
+                      inputMode="numeric"
+                      value={current[key]}
+                      onChange={(e) => setSlotNumber(current, key, e.target.value)}
+                      className="h-10 px-2 text-center text-[15px] tabular-nums"
+                    />
+                  </label>
+                ))}
+              </div>
+            </Field>
+
+            <Field
+              label="글 자리"
+              aside={
+                <Button variant="ghost" size="sm" className="-mr-3 h-8 px-3" onClick={() => addField(current.id)}>
+                  <Plus className="size-3.5" aria-hidden="true" />
                   추가
                 </Button>
-              </div>
-
-              <div className="space-y-2">
-                {slots.map((slot) => (
-                  <div
-                    key={slot.id}
-                    onClick={() => setSelectedSlot(slot.id)}
-                    className={cn(
-                      'flex items-center gap-3 p-3 rounded-xl cursor-pointer transition-all',
-                      selectedSlot === slot.id
-                        ? 'bg-primary-100 ring-1 ring-primary-300'
-                        : 'bg-gray-50 hover:bg-gray-100'
-                    )}
-                  >
-                    <GripVertical className="w-4 h-4 text-gray-400" />
-                    <span className="flex-1 text-sm font-medium text-gray-700">
-                      {slot.label}
-                    </span>
-                    {slots.length > 1 && (
+              }
+            >
+              <ul className="space-y-2">
+                {fields
+                  .filter((f) => f.slotId === current.id)
+                  .map((f, i) => (
+                    <li key={f.id} className="flex items-center gap-2">
+                      <Input
+                        value={f.label}
+                        maxLength={20}
+                        placeholder={`글 ${i + 1}`}
+                        aria-label={`글 자리 ${i + 1} 이름`}
+                        onChange={(e) => updateField(f.id, e.target.value)}
+                        className="min-w-0 flex-1"
+                      />
                       <button
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          removeSlot(slot.id)
-                        }}
-                        className="p-1 text-gray-400 hover:text-error rounded"
+                        type="button"
+                        onClick={() => removeField(f.id)}
+                        aria-label={`글 자리 ${i + 1} 지우기`}
+                        className="flex size-11 shrink-0 items-center justify-center rounded-full text-ink-soft hover:bg-paper-sunk hover:text-ink"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <X className="size-4" />
                       </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* 오른쪽: 슬롯 편집 */}
-          <div className="lg:col-span-2 space-y-6">
-            {/* 캔버스 미리보기 */}
-            <div className="bg-white rounded-[20px] border border-gray-200 p-6">
-              <h2 className="text-sm font-semibold text-gray-900 mb-4">
-                미리보기
-                <span className="ml-2 text-xs font-normal text-gray-400">
-                  ({canvasSize.width}×{canvasSize.height})
-                </span>
-              </h2>
-
-              {/* PSD 이미지가 있으면 PSDCanvas로 렌더링 */}
-              {hasPsdImage ? (
-                <div className="rounded-xl overflow-hidden border border-gray-200">
-                  <PSDCanvas
-                    width={canvasSize.width}
-                    height={canvasSize.height}
-                    compositeImage={compositeImage}
-                    layers={psdLayers}
-                    slots={slots}
-                    selectedSlotId={selectedSlot || undefined}
-                    onSlotSelect={setSelectedSlot}
-                    maxWidth={600}
-                    showOverlay={true}
-                  />
-                </div>
-              ) : (
-                /* 기본 미리보기 (PSD 없음) */
-                <div
-                  className="bg-gradient-to-br from-primary-100 to-accent-100 rounded-xl relative overflow-hidden"
-                  style={{ aspectRatio: `${canvasSize.width} / ${canvasSize.height}` }}
-                >
-                  {/* 중앙 이모지 */}
-                  <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-6xl opacity-30">
-                    {selectedEmoji}
-                  </div>
-                  {/* 슬롯 표시 */}
-                  {slots.map((slot) => (
-                    <div
-                      key={slot.id}
-                      onClick={() => setSelectedSlot(slot.id)}
-                      className={cn(
-                        'absolute bg-white/80 backdrop-blur rounded-xl p-2 cursor-pointer transition-all overflow-hidden',
-                        selectedSlot === slot.id
-                          ? 'ring-2 ring-primary-400 shadow-lg'
-                          : 'ring-1 ring-gray-200 hover:ring-primary-200'
-                      )}
-                      style={{
-                        left: `${(slot.x / canvasSize.width) * 100}%`,
-                        top: `${(slot.y / canvasSize.height) * 100}%`,
-                        width: `${(slot.width / canvasSize.width) * 100}%`,
-                        height: `${(slot.height / canvasSize.height) * 100}%`,
-                      }}
-                    >
-                      <p className="text-[10px] text-gray-500 truncate">{slot.label}</p>
-                      <div className="mt-1 text-center space-y-0.5">
-                        {fields
-                          .filter((f) => f.slotId === slot.id)
-                          .slice(0, 3)
-                          .map((field) => (
-                            <p key={field.id} className="text-[8px] text-gray-400 truncate">
-                              {field.label}
-                            </p>
-                          ))}
-                      </div>
-                    </div>
+                    </li>
                   ))}
-                </div>
-              )}
-            </div>
+              </ul>
+            </Field>
+          </>
+        )}
+      </>
+    )
+  }
 
-            {/* 선택된 슬롯 편집 */}
-            {selectedSlot && (
-              <div className="bg-white rounded-[20px] border border-gray-200 p-6">
-                <h2 className="text-sm font-semibold text-gray-900 mb-4">
-                  {slots.find((s) => s.id === selectedSlot)?.label} 설정
-                </h2>
-
-                {/* 슬롯 라벨 */}
-                <div className="mb-4">
-                  <label className="block text-xs font-medium text-gray-500 mb-2">
-                    슬롯 이름
-                  </label>
-                  <input
-                    type="text"
-                    value={slots.find((s) => s.id === selectedSlot)?.label || ''}
-                    onChange={(e) => updateSlot(selectedSlot, { label: e.target.value })}
-                    className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary-300 focus:border-transparent"
-                  />
-                </div>
-
-                {/* 위치 조절 */}
-                <div className="grid grid-cols-2 gap-4 mb-6">
-                  <div>
-                    <label className="block text-xs font-medium text-gray-500 mb-2">
-                      X 위치
-                    </label>
-                    <input
-                      type="range"
-                      min="0"
-                      max="400"
-                      value={slots.find((s) => s.id === selectedSlot)?.x || 0}
-                      onChange={(e) => updateSlot(selectedSlot, { x: parseInt(e.target.value) })}
-                      className="w-full"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-500 mb-2">
-                      Y 위치
-                    </label>
-                    <input
-                      type="range"
-                      min="0"
-                      max="120"
-                      value={slots.find((s) => s.id === selectedSlot)?.y || 0}
-                      onChange={(e) => updateSlot(selectedSlot, { y: parseInt(e.target.value) })}
-                      className="w-full"
-                    />
-                  </div>
-                </div>
-
-                {/* 필드 목록 */}
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <label className="text-xs font-medium text-gray-500">
-                      입력 필드
-                    </label>
-                    <Button variant="ghost" size="sm" onClick={() => addField(selectedSlot)}>
-                      <Plus className="w-3 h-3 mr-1" />
-                      추가
-                    </Button>
-                  </div>
-                  <div className="space-y-2">
-                    {currentSlotFields.map((field) => (
-                      <div
-                        key={field.id}
-                        className="flex items-center gap-2 p-2 bg-gray-50 rounded-lg"
-                      >
-                        <input
-                          type="text"
-                          value={field.label}
-                          onChange={(e) => updateField(field.id, { label: e.target.value })}
-                          placeholder="필드 이름"
-                          className="flex-1 px-3 py-1.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-primary-300"
-                        />
-                        <select
-                          value={field.type}
-                          onChange={(e) => updateField(field.id, { type: e.target.value as 'text' | 'image' })}
-                          className="px-2 py-1.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-primary-300"
-                        >
-                          <option value="text">텍스트</option>
-                          <option value="image">이미지</option>
-                        </select>
-                        {currentSlotFields.length > 1 && (
-                          <button
-                            onClick={() => removeField(field.id)}
-                            className="p-1 text-gray-400 hover:text-error"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
+  if (step === 2) {
+    preview = <PSDCanvas {...canvasProps} showOverlay={false} />
+    form = (
+      <>
+        <Field label="이름" htmlFor="tpl-title" required>
+          <Input id="tpl-title" value={title} maxLength={30} onChange={(e) => setTitle(e.target.value)} />
+        </Field>
+        <Field label="설명" htmlFor="tpl-desc">
+          <textarea
+            id="tpl-desc"
+            value={description}
+            rows={3}
+            maxLength={100}
+            onChange={(e) => setDescription(e.target.value)}
+            className={textareaClass}
+          />
+        </Field>
+        <Field label="꼬리표">
+          <div className="grid grid-cols-3 gap-2">
+            {TAG_OPTIONS.map((tag) => (
+              <Chip
+                key={tag}
+                size="sm"
+                selected={selectedTags.includes(tag)}
+                onClick={() => toggleTag(tag)}
+                className="w-full justify-center"
+              >
+                {tag}
+              </Chip>
+            ))}
           </div>
-        </div>
-      </main>
-
-      {/* Preview Modal */}
-      {showPreview && (
-        <Modal
-          isOpen
-          onClose={() => setShowPreview(false)}
-          ariaLabel="미리보기"
-          showClose={false}
-          className="max-w-[600px]"
-        >
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-bold text-gray-900">미리보기</h3>
-              <button
-                onClick={() => setShowPreview(false)}
-                aria-label="닫기"
-                className="p-2 text-gray-400 hover:text-gray-600 rounded-lg"
-              >
-                <X className="w-5 h-5" />
-              </button>
+        </Field>
+        {!IS_DEMO_MODE && (
+          <Field label="가격">
+            <div className="grid grid-cols-2 gap-2">
+              <Chip selected={pricing === 'free'} onClick={() => setPricing('free')} className="w-full justify-center">
+                무료
+              </Chip>
+              <Chip selected={pricing === 'paid'} onClick={() => setPricing('paid')} className="w-full justify-center">
+                유료
+              </Chip>
             </div>
-
-            {/* Preview Content */}
-            {hasPsdImage ? (
-              <div className="rounded-xl overflow-hidden border border-gray-200 mb-4">
-                <PSDCanvas
-                  width={canvasSize.width}
-                  height={canvasSize.height}
-                  compositeImage={compositeImage}
-                  layers={psdLayers}
-                  slots={slots}
-                  maxWidth={560}
-                  showOverlay={false}
+            {pricing === 'paid' && (
+              <div className="mt-3 flex items-center gap-2">
+                <Input
+                  type="number"
+                  inputMode="numeric"
+                  min={100}
+                  step={100}
+                  value={price}
+                  aria-label="가격(원)"
+                  onChange={(e) => setPrice(e.target.value)}
+                  className="w-40 tabular-nums"
                 />
-              </div>
-            ) : (
-              <div
-                className="bg-gradient-to-br from-primary-100 to-accent-100 rounded-xl relative overflow-hidden mb-4"
-                style={{ aspectRatio: `${canvasSize.width} / ${canvasSize.height}` }}
-              >
-                <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-6xl opacity-30">
-                  {selectedEmoji}
-                </div>
-                {slots.map((slot) => (
-                  <div
-                    key={slot.id}
-                    className="absolute bg-white/80 backdrop-blur rounded-xl p-2 overflow-hidden"
-                    style={{
-                      left: `${(slot.x / canvasSize.width) * 100}%`,
-                      top: `${(slot.y / canvasSize.height) * 100}%`,
-                      width: `${(slot.width / canvasSize.width) * 100}%`,
-                      height: `${(slot.height / canvasSize.height) * 100}%`,
-                    }}
-                  >
-                    <p className="text-[10px] text-gray-500 truncate">{slot.label}</p>
-                    <div className="mt-1 text-center space-y-0.5">
-                      {fields
-                        .filter((f) => f.slotId === slot.id)
-                        .slice(0, 4)
-                        .map((field) => (
-                          <div key={field.id}>
-                            <p className="text-[8px] text-gray-400 truncate">{field.label}</p>
-                          </div>
-                        ))}
-                    </div>
-                  </div>
-                ))}
+                <span className="text-[15px] font-semibold text-ink-soft">원</span>
               </div>
             )}
+          </Field>
+        )}
+      </>
+    )
+  }
 
-            <div className="flex items-center gap-4 text-sm text-gray-600">
-              <span className="text-2xl">{selectedEmoji}</span>
-              <div>
-                <p className="font-semibold text-gray-900">{title || '제목 없음'}</p>
-                <p className="text-xs text-gray-400">{selectedTags.join(', ') || '태그 없음'}</p>
-              </div>
-            </div>
+  if (step === 3) {
+    preview = <PSDCanvas {...canvasProps} />
+    form = (
+      <>
+        <dl>
+          <SummaryRow label="이름">{title.trim()}</SummaryRow>
+          <SummaryRow label="칸">{slots.length}개</SummaryRow>
+          <SummaryRow label="글 자리">{fields.length}개</SummaryRow>
+          <SummaryRow label="꼬리표">{selectedTags.length ? selectedTags.join(' · ') : '없음'}</SummaryRow>
+          {!IS_DEMO_MODE && (
+            <SummaryRow label="가격">{isPaid ? `${priceValue.toLocaleString('ko-KR')}원` : '무료'}</SummaryRow>
+          )}
+        </dl>
+        {IS_DEMO_MODE && (
+          <p className="flex items-center gap-2 text-[13px] font-semibold text-ink-soft">
+            <span aria-hidden="true" className="size-2 rounded-full border border-outline bg-sticker-butter" />
+            이 브라우저에만 저장돼요
+          </p>
+        )}
+      </>
+    )
+  }
 
-            <div className="flex justify-end mt-6">
-              <Button variant="ghost" onClick={() => setShowPreview(false)}>
-                닫기
-              </Button>
-            </div>
-        </Modal>
-      )}
-    </div>
+  return (
+    <StepShell
+      title="틀 올리기"
+      steps={steps}
+      current={step}
+      onStepClick={setStep}
+      preview={preview}
+      footer={
+        <>
+          {step > 0 ? (
+            <Button variant="secondary" onClick={() => setStep((s) => s - 1)} disabled={isSaving}>
+              이전
+            </Button>
+          ) : (
+            <span />
+          )}
+          <Button onClick={goNext} disabled={!canNext} isLoading={step === 3 && isSaving}>
+            {step === 3 ? '올리기' : '다음'}
+          </Button>
+        </>
+      }
+    >
+      {form}
+    </StepShell>
   )
 }

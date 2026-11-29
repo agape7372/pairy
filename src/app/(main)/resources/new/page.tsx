@@ -1,511 +1,420 @@
 'use client'
 
-import { Suspense, useCallback, useState } from 'react'
+import { Suspense, useState, type ReactNode } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import Link from 'next/link'
-import {
-  ArrowLeft,
-  Upload,
-  FileUp,
-  Link2,
-  X,
-  Loader2,
-  Check,
-} from 'lucide-react'
-import { Button, useToast } from '@/components/ui'
-import { ImageUpload } from '@/components/ui/image-upload'
-import { cn } from '@/lib/utils/cn'
+import { FileUp, X } from 'lucide-react'
+import { Button, Chip, EmptyState, Input, PairDots, useToast } from '@/components/ui'
 import {
   RESOURCE_CATEGORIES,
   CATEGORY_TAGS,
   LICENSE_INFO,
+  checkResourceUrl,
   type ResourceCategory,
   type LicenseType,
 } from '@/types/resources'
-import {
-  saveResourcePost,
-  MAX_INLINE_FILE_KB,
-  type ResourceFileMeta,
-} from '@/lib/utils/resourceStorage'
+import { saveResourcePost, MAX_INLINE_FILE_KB, type ResourceFileMeta } from '@/lib/utils/resourceStorage'
 import { createResource, MAX_RESOURCE_FILE_MB } from '@/hooks/useResources'
+import { useUser } from '@/hooks/useUser'
 import { IS_DEMO_MODE } from '@/lib/supabase/client'
+import { StepShell } from '@/components/upload/StepShell'
+import { PageHeader, pageColumn } from '@/components/ui/page-header'
+import { Dropzone } from '@/components/upload/Dropzone'
+import { Field, SummaryRow, textareaClass } from '@/components/upload/Field'
+import { readAsDataUrl, shrinkImage } from '@/components/upload/shrinkImage'
 
 const CATEGORY_KEYS = Object.keys(RESOURCE_CATEGORIES) as ResourceCategory[]
 const LICENSE_KEYS = Object.keys(LICENSE_INFO) as LicenseType[]
+const STEPS = ['종류 · 파일', '정보 · 이용 범위', '확인']
+/** 링크 종류는 파일 칸이 없다 */
+const LINK_STEPS = ['종류 · 주소', ...STEPS.slice(1)]
+/** 브라우저 모드는 작은 파일만 그대로 담는다 */
+const FILE_LIMIT_MB = IS_DEMO_MODE ? MAX_INLINE_FILE_KB / 1024 : MAX_RESOURCE_FILE_MB
 
-/** File → data URL */
-function fileToDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(reader.result as string)
-    reader.onerror = () => reject(new Error('파일을 읽지 못했습니다.'))
-    reader.readAsDataURL(file)
-  })
+function formatSize(kb: number) {
+  return kb >= 1024 ? `${(kb / 1024).toFixed(1)}MB` : `${Math.max(kb, 1)}KB`
 }
 
-function isValidUrl(value: string): boolean {
-  try {
-    const u = new URL(value)
-    return u.protocol === 'http:' || u.protocol === 'https:'
-  } catch {
-    return false
-  }
+function PageHead({ children }: { children: ReactNode }) {
+  return (
+    <div>
+      <PageHeader title="자료 올리기" width="mid" />
+      <div className={`${pageColumn('mid')} pb-12 pt-6 md:pb-16 md:pt-8`}>{children}</div>
+    </div>
+  )
 }
 
 function NewResourceForm() {
   const router = useRouter()
   const toast = useToast()
   const searchParams = useSearchParams()
+  const { user, isLoading: isUserLoading } = useUser()
 
-  // 카테고리 프리셋 (?category=)
   const presetCategory = searchParams.get('category') as ResourceCategory | null
-  const initialCategory: ResourceCategory | null =
+  const [category, setCategory] = useState<ResourceCategory | null>(
     presetCategory && CATEGORY_KEYS.includes(presetCategory) ? presetCategory : null
-
-  const [category, setCategory] = useState<ResourceCategory | null>(initialCategory)
+  )
+  const [step, setStep] = useState(0)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [selectedTags, setSelectedTags] = useState<string[]>([])
   const [thumbnail, setThumbnail] = useState<string | null>(null)
   const [file, setFile] = useState<ResourceFileMeta | null>(null)
-  const [rawFile, setRawFile] = useState<File | null>(null) // 프로덕션 스토리지 업로드용 원본
+  const [rawFile, setRawFile] = useState<File | null>(null) // 서버 저장용 원본
   const [externalUrl, setExternalUrl] = useState('')
   const [license, setLicense] = useState<LicenseType>('free')
   const [price, setPrice] = useState('')
   const [isSaving, setIsSaving] = useState(false)
   const [fileError, setFileError] = useState<string | null>(null)
+  const [thumbError, setThumbError] = useState<string | null>(null)
 
-  const uploadMode = category ? RESOURCE_CATEGORIES[category].uploadMode : null
+  const mode = category ? RESOURCE_CATEGORIES[category].uploadMode : null
+  const isMedia = mode === 'media'
+  const isLink = mode === 'link'
   const availableTags = category ? CATEGORY_TAGS[category] : []
+  const licenseKeys = isLink ? LICENSE_KEYS.filter((k) => k !== 'paid') : LICENSE_KEYS
 
-  const toggleTag = (tag: string) => {
-    setSelectedTags((prev) =>
-      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
-    )
-  }
+  const trimmedUrl = externalUrl.trim()
+  const urlCheck = trimmedUrl === '' ? 'ok' : checkResourceUrl(trimmedUrl)
+  const urlValid = urlCheck === 'ok'
+  const hasFilePayload = IS_DEMO_MODE ? Boolean(file?.dataUrl) : Boolean(rawFile)
+  // 링크 종류는 주소가 있어야 한다(그림만으로는 안 된다)
+  const hasDeliverable = isLink ? Boolean(trimmedUrl) : Boolean((isMedia && thumbnail) || hasFilePayload || trimmedUrl)
+  const priceValue = Number(price)
 
-  // 카테고리 변경 시 카테고리 종속 상태 초기화
-  const handleCategoryChange = (next: ResourceCategory) => {
+  const handleCategory = (next: ResourceCategory) => {
+    if (next === category) return
     setCategory(next)
     setSelectedTags([])
     setFileError(null)
+    const nextMode = RESOURCE_CATEGORIES[next].uploadMode
+    if (nextMode === 'file') setThumbnail(null)
+    if (nextMode === 'link') {
+      clearFile()
+      if (license === 'paid') setLicense('free')
+    }
   }
 
-  const handleThumbnailUpload = useCallback(async (f: File) => {
-    return fileToDataUrl(f)
-  }, [])
-
-  const handleFileChange = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0]
-    if (!f) return
-    setFileError(null)
-
-    const sizeKB = Math.round(f.size / 1024)
-    const meta: ResourceFileMeta = { name: f.name, sizeKB }
-
-    if (!IS_DEMO_MODE) {
-      // 프로덕션: 스토리지 업로드 — 원본 File 만 들고 있으면 됨
-      if (sizeKB > MAX_RESOURCE_FILE_MB * 1024) {
-        setFileError(
-          `파일이 ${MAX_RESOURCE_FILE_MB}MB를 초과해요. 대용량은 외부 배포 링크를 사용해주세요.`
-        )
-        setRawFile(null)
-        setFile(null)
-        return
-      }
-      setRawFile(f)
-      setFile(meta)
+  const handleThumbnail = async (f: File) => {
+    setThumbError(null)
+    if (!f.type.startsWith('image/')) {
+      setThumbError('그림 파일만 올릴 수 있어요.')
       return
     }
+    try {
+      setThumbnail(await shrinkImage(await readAsDataUrl(f), 1600))
+    } catch {
+      setThumbError('그림을 읽지 못했어요.')
+    }
+  }
 
-    // 데모: 소형 파일만 인라인 저장, 대용량은 외부 링크 권장
-    if (sizeKB <= MAX_INLINE_FILE_KB) {
+  const handleFile = async (f: File) => {
+    setFileError(null)
+    const sizeKB = Math.round(f.size / 1024)
+    if (sizeKB > FILE_LIMIT_MB * 1024) {
+      setFileError(`${FILE_LIMIT_MB}MB까지 올릴 수 있어요. 큰 파일은 링크로 올려 주세요.`)
+      return
+    }
+    const meta: ResourceFileMeta = { name: f.name, sizeKB }
+    if (IS_DEMO_MODE) {
       try {
-        meta.dataUrl = await fileToDataUrl(f)
+        meta.dataUrl = await readAsDataUrl(f)
       } catch {
-        setFileError('파일을 읽지 못했습니다.')
+        setFileError('파일을 읽지 못했어요.')
         return
       }
     } else {
-      setFileError(
-        `파일이 ${MAX_INLINE_FILE_KB / 1024}MB를 초과해 데모에선 직접 저장할 수 없어요. 외부 배포 링크를 입력해주세요.`
-      )
+      setRawFile(f)
     }
     setFile(meta)
-  }, [])
+  }
 
-  // 유효성
-  const trimmedUrl = externalUrl.trim()
-  const hasFilePayload = IS_DEMO_MODE ? Boolean(file?.dataUrl) : Boolean(rawFile)
-  const hasDeliverable = Boolean(thumbnail || hasFilePayload || trimmedUrl)
-  const urlValid = trimmedUrl === '' || isValidUrl(trimmedUrl)
-  const canSubmit =
-    Boolean(category) &&
-    title.trim().length > 0 &&
-    hasDeliverable &&
-    urlValid &&
-    (license !== 'paid' || Number(price) > 0) &&
-    !isSaving
+  const clearFile = () => {
+    setFile(null)
+    setRawFile(null)
+    setFileError(null)
+  }
 
   const handleSubmit = async () => {
-    if (!category) {
-      toast.error('카테고리를 선택해주세요.')
-      return
-    }
-    if (!title.trim()) {
-      toast.error('제목을 입력해주세요.')
-      return
-    }
-    if (!urlValid) {
-      toast.error('올바른 링크(http/https)를 입력해주세요.')
-      return
-    }
-    if (!hasDeliverable) {
-      toast.error(
-        uploadMode === 'media'
-          ? '미리보기 이미지나 파일, 링크 중 하나는 필요해요.'
-          : '파일 또는 외부 배포 링크가 필요해요.'
-      )
-      return
-    }
-    if (license === 'paid' && !(Number(price) > 0)) {
-      toast.error('유료 자료는 가격을 입력해주세요.')
-      return
-    }
-
+    if (!category || !title.trim() || !hasDeliverable || !urlValid) return
+    if (license === 'paid' && !(priceValue > 0)) return
     setIsSaving(true)
     try {
-      // 프로덕션: resources 테이블 + 스토리지 (M5)
-      if (!IS_DEMO_MODE) {
-        const result = await createResource({
-          title: title.trim(),
-          description: description.trim(),
-          category,
-          tags: selectedTags,
-          license,
-          price: license === 'paid' ? Number(price) : undefined,
-          thumbnailDataUrl: thumbnail || undefined,
-          file: rawFile || undefined,
-          externalUrl: trimmedUrl || undefined,
-        })
-        if (result.success) {
-          toast.success('자료가 업로드되었어요!')
-          router.push('/templates')
-        } else {
-          toast.error(result.error || '업로드에 실패했습니다.')
-        }
-        return
-      }
-
-      // 데모: localStorage
-      const result = saveResourcePost({
+      const common = {
         title: title.trim(),
         description: description.trim(),
         category,
         tags: selectedTags,
         license,
-        price: license === 'paid' ? Number(price) : undefined,
-        thumbnail: thumbnail || undefined,
-        file: file || undefined,
+        price: license === 'paid' ? priceValue : undefined,
         externalUrl: trimmedUrl || undefined,
-      })
+      }
+      const result = IS_DEMO_MODE
+        ? saveResourcePost({ ...common, thumbnail: thumbnail || undefined, file: file || undefined })
+        : await createResource({ ...common, thumbnailDataUrl: thumbnail || undefined, file: rawFile || undefined })
 
       if (result.success) {
-        toast.success('자료가 업로드되었어요!')
-        router.push('/templates')
+        toast.success('자료를 올렸어요')
+        router.push('/templates?tab=resources')
       } else {
-        toast.error(result.error || '업로드에 실패했습니다.')
+        toast.error(result.error || '올리지 못했어요')
       }
     } finally {
       setIsSaving(false)
     }
   }
 
-  return (
-    <div className="min-h-screen bg-gray-50">
-      {/* 헤더 */}
-      <div className="sticky top-0 z-10 bg-white border-b border-gray-200">
-        <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <Link
-              href="/templates"
-              className="p-2 -ml-2 rounded-lg hover:bg-gray-100 text-gray-600"
-              aria-label="뒤로"
-            >
-              <ArrowLeft className="w-5 h-5" />
-            </Link>
-            <h1 className="text-lg font-semibold text-gray-900 truncate">자료 업로드</h1>
+  if (!IS_DEMO_MODE && (isUserLoading || !user)) {
+    return (
+      <PageHead>
+        {isUserLoading ? (
+          <div className="flex justify-center py-16">
+            <PairDots />
           </div>
-          <Button onClick={handleSubmit} disabled={!canSubmit} className="shrink-0">
-            {isSaving ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <>
-                <Check className="w-4 h-4 mr-1" />
-                게시하기
-              </>
-            )}
+        ) : (
+          <EmptyState
+            title="로그인이 필요해요"
+            actionLabel="로그인"
+            actionHref={`/login?redirectTo=${encodeURIComponent('/resources/new')}`}
+          />
+        )}
+      </PageHead>
+    )
+  }
+
+  let canNext = !isSaving
+  if (step === 0) canNext = Boolean(category) && hasDeliverable && urlValid
+  else if (step === 1) canNext = title.trim().length > 0 && (license !== 'paid' || priceValue > 0)
+
+  const thumbView = thumbnail ? (
+    <div className="space-y-3">
+      <div className="mx-auto w-fit max-w-full overflow-hidden rounded-[12px] border-[1.5px] border-line bg-card">
+        {/* eslint-disable-next-line @next/next/no-img-element -- 올리기 전 dataURL 미리 보기 */}
+        <img src={thumbnail} alt={isLink ? '대표 그림' : '미리 보기 그림'} className="block max-h-[320px] w-auto max-w-full object-contain md:max-h-[520px]" />
+      </div>
+      {step === 0 && (
+        <div className="flex justify-end">
+          <Button variant="ghost" size="sm" onClick={() => setThumbnail(null)}>
+            <X className="size-4" aria-hidden="true" />
+            그림 빼기
           </Button>
         </div>
-      </div>
+      )}
+    </div>
+  ) : null
 
-      <div className="max-w-3xl mx-auto px-4 py-6 space-y-8">
-        {/* 안내 */}
-        <p className="text-sm text-gray-500">
-          이미지 자료(이메레스·트레틀·페어틀)는 미리보기와 함께, 프로그램·세션 파일(세션로그·코코포리아·프로그램)은
-          파일이나 배포 링크로 올려주세요.{' '}
-          <Link href="/templates/new" className="text-accent-600 font-medium hover:underline">
-            페어틀 템플릿을 직접 제작
-          </Link>
-          하려면 템플릿 만들기로 가세요.
-        </p>
+  let preview: ReactNode = null
+  let form: ReactNode = null
 
-        {/* 1. 카테고리 선택 */}
-        <section>
-          <h2 className="text-sm font-semibold text-gray-900 mb-3">
-            1. 자료 종류 <span className="text-red-500">*</span>
-          </h2>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            {CATEGORY_KEYS.map((key) => {
-              const info = RESOURCE_CATEGORIES[key]
-              const active = category === key
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => handleCategoryChange(key)}
-                  className={cn(
-                    'flex flex-col items-start gap-1 p-3 rounded-xl border text-left transition-all',
-                    active
-                      ? 'border-primary-400 bg-primary-50 ring-1 ring-primary-300'
-                      : 'border-gray-200 bg-white hover:border-primary-200'
-                  )}
-                >
-                  <span className="text-xl">{info.emoji}</span>
-                  <span className="font-semibold text-gray-900 text-sm">{info.nameKo}</span>
-                  <span className="text-[11px] text-gray-500 line-clamp-2">{info.description}</span>
-                  <span
-                    className={cn(
-                      'mt-1 text-[10px] px-1.5 py-0.5 rounded-full',
-                      info.uploadMode === 'media'
-                        ? 'bg-blue-100 text-blue-600'
-                        : 'bg-gray-100 text-gray-500'
-                    )}
-                  >
-                    {info.uploadMode === 'media' ? '이미지+파일' : '파일 전용'}
-                  </span>
-                </button>
-              )
-            })}
+  if (step === 0) {
+    if (isMedia || isLink) {
+      preview = thumbView ?? (
+        <div className="space-y-2">
+          <Dropzone
+            label={isLink ? '대표 그림 끌어다 놓기' : '미리 보기 그림 끌어다 놓기'}
+            hint="PNG · JPG · WEBP"
+            accept="image/*"
+            ariaLabel={isLink ? '대표 그림 고르기' : '미리 보기 그림 고르기'}
+            onFile={handleThumbnail}
+          />
+          {thumbError && <p className="px-1 text-[13px] font-semibold text-error-dark">{thumbError}</p>}
+        </div>
+      )
+    }
+    form = (
+      <>
+        <Field label="종류" required>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {CATEGORY_KEYS.map((key) => (
+              <Chip
+                key={key}
+                size="sm"
+                selected={category === key}
+                onClick={() => handleCategory(key)}
+                className="w-full justify-center px-2"
+              >
+                {RESOURCE_CATEGORIES[key].nameKo}
+              </Chip>
+            ))}
           </div>
-        </section>
+        </Field>
 
         {category && (
           <>
-            {/* 2. 기본 정보 */}
-            <section className="space-y-4">
-              <h2 className="text-sm font-semibold text-gray-900">2. 기본 정보</h2>
-              <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">
-                  제목 <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="자료 이름을 입력하세요"
-                  maxLength={60}
-                  className="w-full px-3 py-2 rounded-lg border border-gray-200 bg-white focus:outline-none focus:ring-2 focus:ring-primary-300 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">설명</label>
-                <textarea
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="자료 소개, 사용법, 주의사항 등"
-                  rows={3}
-                  maxLength={500}
-                  className="w-full px-3 py-2 rounded-lg border border-gray-200 bg-white focus:outline-none focus:ring-2 focus:ring-primary-300 text-sm resize-none"
-                />
-              </div>
-            </section>
-
-            {/* 3. 업로드 */}
-            <section className="space-y-4">
-              <h2 className="text-sm font-semibold text-gray-900">
-                3. {uploadMode === 'media' ? '이미지 & 파일' : '파일'}
-              </h2>
-
-              {uploadMode === 'media' && (
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">
-                    미리보기 이미지
-                  </label>
-                  <ImageUpload
-                    value={thumbnail}
-                    onChange={setThumbnail}
-                    onUpload={handleThumbnailUpload}
-                    size="lg"
-                    placeholder="미리보기 업로드"
-                  />
-                </div>
-              )}
-
-              {/* 파일 첨부 */}
-              <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">
-                  파일 {uploadMode === 'file' && <span className="text-red-500">*</span>}
-                  {uploadMode === 'media' && <span className="text-gray-400"> (선택)</span>}
-                </label>
+            {!isLink && (
+              <Field label="파일">
                 {file ? (
-                  <div className="flex items-center justify-between gap-2 p-3 rounded-lg border border-gray-200 bg-white">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <FileUp className="w-4 h-4 text-gray-400 shrink-0" />
-                      <span className="text-sm text-gray-700 truncate">{file.name}</span>
-                      <span className="text-xs text-gray-400 shrink-0">
-                        {file.sizeKB >= 1024
-                          ? `${(file.sizeKB / 1024).toFixed(1)}MB`
-                          : `${file.sizeKB}KB`}
-                      </span>
-                    </div>
+                  <div className="flex items-center gap-3 rounded-[16px] border-[1.5px] border-line bg-paper p-3">
+                    <FileUp className="size-5 shrink-0 text-ink-soft" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink">{file.name}</span>
+                    <span className="shrink-0 text-[13px] tabular-nums text-ink-faint">{formatSize(file.sizeKB)}</span>
                     <button
                       type="button"
-                      onClick={() => {
-                        setFile(null)
-                        setRawFile(null)
-                        setFileError(null)
-                      }}
-                      className="p-1 rounded hover:bg-gray-100 text-gray-500"
+                      onClick={clearFile}
                       aria-label="파일 제거"
+                      className="flex size-9 shrink-0 items-center justify-center rounded-full text-ink-soft hover:bg-paper-sunk hover:text-ink"
                     >
-                      <X className="w-4 h-4" />
+                      <X className="size-4" />
                     </button>
                   </div>
                 ) : (
-                  <label className="flex items-center justify-center gap-2 p-4 rounded-lg border-2 border-dashed border-gray-300 bg-white hover:border-primary-300 hover:bg-primary-50/40 cursor-pointer text-sm text-gray-500">
-                    <Upload className="w-4 h-4" />
-                    파일 선택
-                    <input type="file" onChange={handleFileChange} className="hidden" />
-                  </label>
-                )}
-                {fileError && <p className="text-xs text-amber-600 mt-1">{fileError}</p>}
-              </div>
-
-              {/* 외부 배포 링크 */}
-              <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">
-                  외부 배포 링크
-                  {uploadMode === 'file' && (
-                    <span className="text-gray-400"> (대용량·프로그램 권장)</span>
-                  )}
-                </label>
-                <div className="relative">
-                  <Link2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                  <input
-                    type="url"
-                    value={externalUrl}
-                    onChange={(e) => setExternalUrl(e.target.value)}
-                    placeholder="https://github.com/... , 배포 페이지 등"
-                    className={cn(
-                      'w-full pl-9 pr-3 py-2 rounded-lg border bg-white focus:outline-none focus:ring-2 focus:ring-primary-300 text-sm',
-                      urlValid ? 'border-gray-200' : 'border-red-300'
-                    )}
+                  <Dropzone
+                    size="sm"
+                    label="파일 끌어다 놓기"
+                    hint={`${FILE_LIMIT_MB}MB까지`}
+                    ariaLabel="파일 고르기"
+                    onFile={handleFile}
                   />
-                </div>
-                {!urlValid && (
-                  <p className="text-xs text-red-500 mt-1">http:// 또는 https:// 링크만 가능해요.</p>
                 )}
-              </div>
-            </section>
+                {fileError && <p className="mt-2 text-[13px] font-semibold text-error-dark">{fileError}</p>}
+              </Field>
+            )}
 
-            {/* 4. 태그 */}
-            <section>
-              <h2 className="text-sm font-semibold text-gray-900 mb-3">4. 태그</h2>
-              <div className="flex flex-wrap gap-2">
-                {availableTags.map((tag) => {
-                  const active = selectedTags.includes(tag)
-                  return (
-                    <button
-                      key={tag}
-                      type="button"
-                      onClick={() => toggleTag(tag)}
-                      className={cn(
-                        'px-3 py-1.5 rounded-full text-sm border transition-colors',
-                        active
-                          ? 'bg-primary-500 border-primary-500 text-white'
-                          : 'bg-white border-gray-200 text-gray-600 hover:border-primary-300'
-                      )}
-                    >
-                      {tag}
-                    </button>
-                  )
-                })}
-              </div>
-            </section>
-
-            {/* 5. 라이선스 */}
-            <section className="space-y-3">
-              <h2 className="text-sm font-semibold text-gray-900">5. 라이선스</h2>
-              <div className="grid grid-cols-2 gap-2">
-                {LICENSE_KEYS.map((key) => {
-                  const info = LICENSE_INFO[key]
-                  const active = license === key
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => setLicense(key)}
-                      className={cn(
-                        'flex items-start gap-2 p-3 rounded-xl border text-left transition-all',
-                        active
-                          ? 'border-primary-400 bg-primary-50 ring-1 ring-primary-300'
-                          : 'border-gray-200 bg-white hover:border-primary-200'
-                      )}
-                    >
-                      <span className="text-lg leading-none">{info.icon}</span>
-                      <span>
-                        <span className="block text-sm font-medium text-gray-900">{info.name}</span>
-                        <span className="block text-[11px] text-gray-500">{info.description}</span>
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
-              {license === 'paid' && (
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">
-                    가격 (원) <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={price}
-                    onChange={(e) => setPrice(e.target.value)}
-                    placeholder="1000"
-                    className="w-40 px-3 py-2 rounded-lg border border-gray-200 bg-white focus:outline-none focus:ring-2 focus:ring-primary-300 text-sm"
-                  />
-                </div>
+            <Field label={isLink ? '주소' : '배포 링크'} htmlFor="res-url" required={isLink}>
+              <Input
+                id="res-url"
+                type="url"
+                inputMode="url"
+                value={externalUrl}
+                placeholder="https://"
+                error={!urlValid}
+                onChange={(e) => setExternalUrl(e.target.value)}
+              />
+              {!urlValid && (
+                <p className="mt-2 text-[13px] font-semibold text-error-dark">
+                  {urlCheck === 'shortener' ? '줄인 주소는 쓸 수 없어요.' : 'http:// 또는 https:// 링크만 돼요.'}
+                </p>
               )}
-            </section>
-
-            {/* 하단 게시 버튼 */}
-            <div className="pt-2">
-              <Button onClick={handleSubmit} disabled={!canSubmit} className="w-full">
-                {isSaving ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <>
-                    <Check className="w-4 h-4 mr-1" />
-                    게시하기
-                  </>
-                )}
-              </Button>
-            </div>
+            </Field>
           </>
         )}
-      </div>
-    </div>
+      </>
+    )
+  }
+
+  if (step === 1) {
+    preview = thumbView
+    form = (
+      <>
+        <Field label="이름" htmlFor="res-title" required>
+          <Input id="res-title" value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} />
+        </Field>
+        <Field label="설명" htmlFor="res-desc">
+          <textarea
+            id="res-desc"
+            value={description}
+            rows={4}
+            maxLength={500}
+            onChange={(e) => setDescription(e.target.value)}
+            className={textareaClass}
+          />
+        </Field>
+        <Field label="꼬리표">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {availableTags.map((tag) => (
+              <Chip
+                key={tag}
+                size="sm"
+                className="w-full justify-center px-2"
+                selected={selectedTags.includes(tag)}
+                onClick={() =>
+                  setSelectedTags((prev) => (prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]))
+                }
+              >
+                {tag}
+              </Chip>
+            ))}
+          </div>
+        </Field>
+        <Field label="이용 범위">
+          <div className={isLink ? 'grid grid-cols-3 gap-2' : 'grid grid-cols-2 gap-2'}>
+            {licenseKeys.map((key) => (
+              <Chip key={key} selected={license === key} onClick={() => setLicense(key)} className="w-full justify-center">
+                {LICENSE_INFO[key].name}
+              </Chip>
+            ))}
+          </div>
+          {license === 'paid' && (
+            <div className="mt-3 flex items-center gap-2">
+              <Input
+                type="number"
+                inputMode="numeric"
+                min={100}
+                step={100}
+                value={price}
+                aria-label="가격(원)"
+                onChange={(e) => setPrice(e.target.value)}
+                className="w-40 tabular-nums"
+              />
+              <span className="text-[15px] font-semibold text-ink-soft">원</span>
+            </div>
+          )}
+        </Field>
+      </>
+    )
+  }
+
+  if (step === 2 && category) {
+    preview = thumbView
+    let linkHost = ''
+    try {
+      linkHost = trimmedUrl ? new URL(trimmedUrl).host : ''
+    } catch {
+      linkHost = trimmedUrl
+    }
+    form = (
+      <>
+        <dl>
+          <SummaryRow label="종류">{RESOURCE_CATEGORIES[category].nameKo}</SummaryRow>
+          <SummaryRow label="이름">{title.trim()}</SummaryRow>
+          {(isMedia || isLink) && (
+            <SummaryRow label={isLink ? '대표 그림' : '미리 보기 그림'}>{thumbnail ? '있음' : '없음'}</SummaryRow>
+          )}
+          {!isLink && <SummaryRow label="파일">{file ? file.name : '없음'}</SummaryRow>}
+          <SummaryRow label={isLink ? '주소' : '배포 링크'}>{linkHost || '없음'}</SummaryRow>
+          <SummaryRow label="꼬리표">{selectedTags.length ? selectedTags.join(' · ') : '없음'}</SummaryRow>
+          <SummaryRow label="이용 범위">
+            {LICENSE_INFO[license].name}
+            {license === 'paid' && ` · ${priceValue.toLocaleString('ko-KR')}원`}
+          </SummaryRow>
+        </dl>
+        {IS_DEMO_MODE && (
+          <p className="flex items-center gap-2 text-[13px] font-semibold text-ink-soft">
+            <span aria-hidden="true" className="size-2 rounded-full border border-outline bg-sticker-butter" />
+            이 브라우저에만 저장돼요
+          </p>
+        )}
+      </>
+    )
+  }
+
+  return (
+    <StepShell
+      title="자료 올리기"
+      steps={isLink ? LINK_STEPS : STEPS}
+      current={step}
+      onStepClick={setStep}
+      preview={preview}
+      footer={
+        <>
+          {step > 0 ? (
+            <Button variant="secondary" onClick={() => setStep((s) => s - 1)} disabled={isSaving}>
+              이전
+            </Button>
+          ) : (
+            <span />
+          )}
+          <Button
+            onClick={step === 2 ? handleSubmit : () => setStep((s) => s + 1)}
+            disabled={!canNext}
+            isLoading={step === 2 && isSaving}
+          >
+            {step === 2 ? '올리기' : '다음'}
+          </Button>
+        </>
+      }
+    >
+      {form}
+    </StepShell>
   )
 }
 
@@ -513,8 +422,8 @@ export default function NewResourcePage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen flex items-center justify-center text-gray-400">
-          <Loader2 className="w-6 h-6 animate-spin" />
+        <div className="flex min-h-[50vh] items-center justify-center">
+          <PairDots />
         </div>
       }
     >

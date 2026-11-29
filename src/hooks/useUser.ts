@@ -18,8 +18,11 @@ import { createTimeoutController } from '@/lib/utils/network'
 import type { User } from '@supabase/supabase-js'
 import type { UserRole, SubscriptionTierServer } from '@/types/database.types'
 import { useSubscriptionStore } from '@/stores/subscriptionStore'
+import { displayNameOf, isAnonymousUser } from '@/lib/auth/sessionCore'
 
 export type { UserRole }
+
+const PROFILE_REFRESH_EVENT = 'pairy:profile-refresh'
 
 interface Profile {
   id: string
@@ -39,7 +42,13 @@ interface UseUserReturn {
   isAdmin: boolean
   isSuperAdmin: boolean
   isCreator: boolean
+  /** 둘러보기(익명) 계정 — 소셜 · 이메일을 덧붙이기 전 */
+  isAnonymous: boolean
+  /** 화면에 보일 이름. 계정이 없거나 익명이면 「손님」 */
+  displayName: string
   signOut: () => Promise<void>
+  /** 프로필을 고친 뒤 부른다 — 이 훅을 쓰는 모든 곳이 다시 읽는다 */
+  refreshProfile: () => void
 }
 
 export function useUser(): UseUserReturn {
@@ -126,6 +135,22 @@ export function useUser(): UseUserReturn {
     }
   }, [loadProfile])
 
+  // 프로필을 고친 뒤 다시 읽기 — 훅마다 상태가 따로라 창 이벤트로 모든 사용처(서랍 신원 칸 포함)에 알린다
+  useEffect(() => {
+    if (!user?.id) return
+    let alive = true
+    const onRefresh = () => void loadProfile(user.id, () => alive)
+    window.addEventListener(PROFILE_REFRESH_EVENT, onRefresh)
+    return () => {
+      alive = false
+      window.removeEventListener(PROFILE_REFRESH_EVENT, onRefresh)
+    }
+  }, [user?.id, loadProfile])
+
+  const refreshProfile = useCallback(() => {
+    window.dispatchEvent(new Event(PROFILE_REFRESH_EVENT))
+  }, [])
+
   // 로그아웃
   const signOut = useCallback(async () => {
     if (!isSupabaseConfigured()) return
@@ -150,6 +175,9 @@ export function useUser(): UseUserReturn {
     isAdmin: role === 'admin' || role === 'super_admin',
     isSuperAdmin: role === 'super_admin',
     isCreator: role === 'creator' || role === 'admin' || role === 'super_admin',
+    isAnonymous: isAnonymousUser(user),
+    displayName: displayNameOf(user, profile?.display_name),
     signOut,
+    refreshProfile,
   }
 }

@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useState, useCallback, useRef } from 'react'
-import { createClient } from '@/lib/supabase/client'
+import { createClient, IS_DEMO_MODE } from '@/lib/supabase/client'
 import type { Template, Tag } from '@/types/database.types'
 
 export interface BookmarkedTemplate extends Template {
@@ -49,6 +49,11 @@ export function useBookmarks(): UseBookmarksReturn {
     try {
       setIsLoading(true)
       setError(null)
+
+      if (IS_DEMO_MODE) {
+        setBookmarks([])
+        return
+      }
 
       const supabase = createClient()
 

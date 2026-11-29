@@ -2,23 +2,15 @@
 
 /**
  * 초대 공유 모달 컴포넌트
- * 협업 세션 초대 코드 및 링크 공유
+ * 같이 채우기 초대 코드 및 링크 공유
  */
 
 import { useState, useCallback, useEffect } from 'react'
 import QRCode from 'qrcode'
-import { motion, AnimatePresence } from 'framer-motion'
-import {
-  X,
-  Copy,
-  Check,
-  Share2,
-  Link,
-  QrCode,
-  MessageCircle,
-  Users,
-} from 'lucide-react'
-import { Modal } from '@/components/ui'
+import { Copy, Check, Share2, Link, QrCode, MessageCircle } from 'lucide-react'
+import { Modal, PairDots } from '@/components/ui'
+import { IS_DEMO_MODE } from '@/lib/supabase/client'
+import { cn } from '@/lib/utils/cn'
 
 interface InviteShareModalProps {
   isOpen: boolean
@@ -29,11 +21,17 @@ interface InviteShareModalProps {
   currentParticipants?: number
 }
 
+const copyButton = (done: boolean) =>
+  cn(
+    'flex size-12 shrink-0 items-center justify-center rounded-[14px] border-[1.5px]',
+    'transition-[background-color,border-color,transform] duration-[80ms] ease-press active:translate-y-px',
+    done ? 'border-outline bg-sticker-mint text-on-sticker' : 'border-line bg-card text-ink-soft hover:border-outline hover:text-ink'
+  )
+
 export function InviteShareModal({
   isOpen,
   onClose,
   inviteCode,
-  sessionId,
   maxParticipants = 2,
   currentParticipants = 1,
 }: InviteShareModalProps) {
@@ -69,8 +67,8 @@ export function InviteShareModal({
     if (navigator.share) {
       try {
         await navigator.share({
-          title: '페어리 협업 초대',
-          text: `함께 페어틀을 만들어요! 초대 코드: ${inviteCode}`,
+          title: '페어리 같이 채우기',
+          text: `초대 코드: ${inviteCode}`,
           url: inviteLink,
         })
       } catch (err) {
@@ -78,18 +76,20 @@ export function InviteShareModal({
           console.error('Share failed:', err)
         }
       }
+    } else {
+      await copyToClipboard(inviteLink, 'link')
     }
-  }, [inviteCode, inviteLink])
+  }, [inviteCode, inviteLink, copyToClipboard])
 
   // 카카오톡 공유 — SDK(앱 키) 없이는 직접 열기가 불가.
-  // 모바일이면 OS 공유 시트(카카오톡 선택 가능), 아니면 링크 복사로 정직하게 안내.
+  // 모바일이면 OS 공유 시트(카카오톡 선택 가능), 아니면 링크 복사로 대신한다.
   const [kakaoHint, setKakaoHint] = useState(false)
   const shareViaKakao = useCallback(async () => {
     if (navigator.share) {
       try {
         await navigator.share({
-          title: '페어리 협업 초대',
-          text: `함께 페어틀을 만들어요! 초대 코드: ${inviteCode}`,
+          title: '페어리 같이 채우기',
+          text: `초대 코드: ${inviteCode}`,
           url: inviteLink,
         })
         return
@@ -104,178 +104,98 @@ export function InviteShareModal({
 
   if (!isOpen) return null
 
+  const shareButton = (on = false) =>
+    cn(
+      'flex h-[60px] flex-col items-center justify-center gap-1 rounded-[14px] border-[1.5px] text-[12px] font-bold',
+      'transition-[background-color,border-color,transform] duration-[80ms] ease-press active:translate-y-px',
+      on ? 'border-outline bg-sticker-butter text-on-sticker' : 'border-line bg-card text-ink-soft hover:border-outline hover:text-ink'
+    )
+
   return (
-    <Modal
-      isOpen={isOpen}
-      onClose={onClose}
-      ariaLabel="협업 초대하기"
-      showClose={false}
-      className="max-w-md p-0 rounded-3xl overflow-hidden"
-    >
-          {/* 헤더 */}
-          <div className="relative px-6 py-5 bg-gradient-to-r from-primary-100 to-accent-100">
-            <button
-              onClick={onClose}
-              aria-label="닫기"
-              className="absolute top-4 right-4 p-2 rounded-full hover:bg-white/50 transition-colors"
-            >
-              <X className="w-5 h-5 text-gray-600" />
-            </button>
+    <Modal isOpen={isOpen} onClose={onClose} title="같이 채우기" size="sm">
+      <p className="-mt-1 text-[13px] tabular-nums text-ink-soft">
+        {currentParticipants}/{maxParticipants}명
+      </p>
 
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 bg-white rounded-full flex items-center justify-center shadow-md">
-                <Users className="w-6 h-6 text-primary-500" />
-              </div>
-              <div>
-                <h2 className="text-xl font-bold text-gray-800">협업 초대하기</h2>
-                <p className="text-sm text-gray-600">
-                  {currentParticipants}/{maxParticipants}명 참여 중
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* 초대 코드 */}
-          <div className="p-6 space-y-5">
-            <div>
-              <label className="block text-sm font-medium text-gray-600 mb-2">
-                초대 코드
-              </label>
-              <div className="flex items-center gap-2">
-                <div className="flex-1 bg-gray-100 rounded-xl px-4 py-3 font-mono text-2xl font-bold text-center tracking-[0.3em] text-gray-800">
-                  {inviteCode}
-                </div>
-                <button
-                  onClick={() => copyToClipboard(inviteCode, 'code')}
-                  className={`p-3 rounded-xl transition-all ${
-                    copied === 'code'
-                      ? 'bg-green-100 text-green-600'
-                      : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                  }`}
-                >
-                  {copied === 'code' ? (
-                    <Check className="w-5 h-5" />
-                  ) : (
-                    <Copy className="w-5 h-5" />
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {/* 링크 복사 */}
-            <div>
-              <label className="block text-sm font-medium text-gray-600 mb-2">
-                초대 링크
-              </label>
-              <div className="flex items-center gap-2">
-                <div className="flex-1 bg-gray-100 rounded-xl px-4 py-3 text-sm text-gray-600 truncate">
-                  {inviteLink}
-                </div>
-                <button
-                  onClick={() => copyToClipboard(inviteLink, 'link')}
-                  className={`p-3 rounded-xl transition-all ${
-                    copied === 'link'
-                      ? 'bg-green-100 text-green-600'
-                      : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                  }`}
-                >
-                  {copied === 'link' ? (
-                    <Check className="w-5 h-5" />
-                  ) : (
-                    <Link className="w-5 h-5" />
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {/* 공유 버튼들 */}
-            <div className="grid grid-cols-3 gap-3">
-              <ShareButton
-                icon={<Share2 className="w-5 h-5" />}
-                label="공유"
-                onClick={shareViaWebShare}
-                color="bg-gray-100 text-gray-700 hover:bg-gray-200"
-              />
-              <ShareButton
-                icon={<MessageCircle className="w-5 h-5" />}
-                label="카카오톡"
-                onClick={shareViaKakao}
-                color="bg-[#FEE500] text-[#391B1B] hover:bg-[#FFEB3B]"
-              />
-              <ShareButton
-                icon={<QrCode className="w-5 h-5" />}
-                label="QR코드"
-                onClick={() => setShowQR(!showQR)}
-                color={showQR ? 'bg-primary-100 text-primary-700' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}
-              />
-            </div>
-
-            {/* 카카오톡 폴백 안내 */}
-            {kakaoHint && (
-              <p className="text-xs text-center text-gray-500 -mt-2">
-                링크를 복사했어요 — 카카오톡에 붙여넣어 공유하세요
-              </p>
-            )}
-
-            {/* QR 코드 (실 생성, M6) */}
-            <AnimatePresence>
-              {showQR && (
-                <motion.div
-                  initial={{ height: 0, opacity: 0 }}
-                  animate={{ height: 'auto', opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }}
-                  className="overflow-hidden"
-                >
-                  <div className="p-4 bg-white border-2 border-dashed border-gray-200 rounded-xl flex flex-col items-center">
-                    {qrDataUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element -- data URL QR, next/image 불필요
-                      <img src={qrDataUrl} alt={`초대 링크 QR 코드 (${inviteLink})`} className="w-40 h-40 rounded-lg" />
-                    ) : (
-                      <div className="w-40 h-40 bg-gray-100 rounded-lg flex items-center justify-center">
-                        <QrCode className="w-20 h-20 text-gray-300 animate-pulse" />
-                      </div>
-                    )}
-                    <p className="text-sm text-gray-500 mt-2">
-                      QR 코드를 스캔하여 참여
-                    </p>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-
-          {/* 푸터 */}
-          <div className="px-6 py-4 bg-gray-50 border-t">
-            <p className="text-xs text-gray-500 text-center">
-              초대 코드는 세션이 종료될 때까지 유효합니다
+      <div className="mt-5 space-y-4">
+        <div>
+          <p className="mb-1.5 text-[13px] font-bold text-ink-soft">초대 코드</p>
+          <div className="flex items-center gap-2">
+            <p className="flex h-12 flex-1 items-center justify-center rounded-[14px] border-[1.5px] border-dashed border-line bg-paper-sunk font-mono text-[22px] font-bold tracking-[0.3em] text-ink">
+              {inviteCode}
             </p>
+            <button
+              type="button"
+              onClick={() => copyToClipboard(inviteCode, 'code')}
+              className={copyButton(copied === 'code')}
+              aria-label={copied === 'code' ? '코드 복사됨' : '코드 복사'}
+            >
+              {copied === 'code' ? <Check className="size-5" aria-hidden="true" /> : <Copy className="size-5" aria-hidden="true" />}
+            </button>
           </div>
+        </div>
+
+        <div>
+          <p className="mb-1.5 text-[13px] font-bold text-ink-soft">초대 링크</p>
+          <div className="flex items-center gap-2">
+            <p className="flex h-12 min-w-0 flex-1 items-center rounded-[14px] border-[1.5px] border-line bg-paper-sunk px-3.5 text-[13px] text-ink-soft">
+              <span className="truncate">{inviteLink}</span>
+            </p>
+            <button
+              type="button"
+              onClick={() => copyToClipboard(inviteLink, 'link')}
+              className={copyButton(copied === 'link')}
+              aria-label={copied === 'link' ? '링크 복사됨' : '링크 복사'}
+            >
+              {copied === 'link' ? <Check className="size-5" aria-hidden="true" /> : <Link className="size-5" aria-hidden="true" />}
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2">
+          <button type="button" onClick={shareViaWebShare} className={shareButton()}>
+            <Share2 className="size-5" aria-hidden="true" />
+            공유
+          </button>
+          <button type="button" onClick={shareViaKakao} className={shareButton()}>
+            <MessageCircle className="size-5" aria-hidden="true" />
+            카카오톡
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowQR(!showQR)}
+            aria-pressed={showQR}
+            className={shareButton(showQR)}
+          >
+            <QrCode className="size-5" aria-hidden="true" />
+            QR
+          </button>
+        </div>
+
+        {kakaoHint && (
+          <p className="text-center text-[12px] text-ink-soft" role="status">
+            링크를 복사했어요
+          </p>
+        )}
+
+        {showQR && (
+          <div className="flex justify-center rounded-[14px] border-[1.5px] border-line bg-[#FFFFFF] p-4 animate-paper-in">
+            {qrDataUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element -- data URL QR, next/image 불필요
+              <img src={qrDataUrl} alt={`초대 링크 QR 코드 (${inviteLink})`} className="size-40" />
+            ) : (
+              <div className="flex size-40 items-center justify-center">
+                <PairDots label="QR 만드는 중" />
+              </div>
+            )}
+          </div>
+        )}
+
+        {IS_DEMO_MODE && (
+          <p className="text-center text-[12px] text-ink-faint">이 브라우저 안에서만 열려요</p>
+        )}
+      </div>
     </Modal>
-  )
-}
-
-// ============================================
-// 공유 버튼 컴포넌트
-// ============================================
-
-interface ShareButtonProps {
-  icon: React.ReactNode
-  label: string
-  onClick: () => void
-  color: string
-}
-
-function ShareButton({ icon, label, onClick, color }: ShareButtonProps) {
-  return (
-    <motion.button
-      whileHover={{ scale: 1.02 }}
-      whileTap={{ scale: 0.98 }}
-      onClick={onClick}
-      className={`flex flex-col items-center gap-1 py-3 px-4 rounded-xl transition-colors ${color}`}
-    >
-      {icon}
-      <span className="text-xs font-medium">{label}</span>
-    </motion.button>
   )
 }
 

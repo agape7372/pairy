@@ -1,410 +1,215 @@
 'use client'
 
-import { useState, useCallback, useMemo } from 'react'
+import { useState } from 'react'
 import Link from 'next/link'
-import { Plus, MoreVertical, Trash2, Edit2, Share2, Clock, Eye, EyeOff, X, Check, AlertTriangle } from 'lucide-react'
-import { Button, Modal, Tag } from '@/components/ui'
-import { cn } from '@/lib/utils/cn'
+import { useRouter } from 'next/navigation'
+import { ExternalLink, Link2, Pencil, Trash2 } from 'lucide-react'
+import { Button, EmptyState, Input, Modal, Skeleton, useToast } from '@/components/ui'
+import { MyPageHeader } from '@/components/my/MyPageHeader'
+import { PaperThumb } from '@/components/my/PaperThumb'
+import { CardMenu, type CardMenuItem } from '@/components/my/CardMenu'
+import { ConfirmDialog } from '@/components/my/ConfirmDialog'
+import { CARD_GRID } from '@/components/my/field'
+import { useWorks, type WorkWithTemplate } from '@/hooks/useWorks'
+import { useShareWork } from '@/hooks/useShareWork'
+import { getCatalogTemplate } from '@/lib/templates/catalog'
 import { copyToClipboard } from '@/lib/utils/clipboard'
-import { useWorks } from '@/hooks/useWorks'
-
-// 화면 표시용 작품 뷰모델(DB works Row 를 매핑)
-interface Work {
-  id: string
-  title: string
-  templateTitle: string
-  emoji: string
-  status: 'completed' | 'draft'
-  isPublic: boolean
-  updatedAt: string
-  shareId: string | null
-}
-
-type WorkStatus = 'all' | 'completed' | 'draft'
+import { formatTimeAgo } from '@/lib/utils/editorUtils'
 
 export default function MyWorksPage() {
-  // 실 works 테이블(useWorks) — 로컬 샘플 제거
-  const { works: dbWorks, isLoading, updateWork, deleteWork } = useWorks()
+  const router = useRouter()
+  const toast = useToast()
+  const { works, isLoading, error, refetch, updateWork, deleteWork } = useWorks()
+  const { generateShareLink } = useShareWork()
 
-  const works: Work[] = useMemo(() => dbWorks.map((w) => ({
-    id: w.id,
-    title: w.title,
-    templateTitle: '내 작품',
-    emoji: '🎨',
-    status: w.is_complete ? 'completed' : 'draft',
-    isPublic: w.share_status !== 'private',
-    updatedAt: (w.updated_at || w.created_at || '').slice(0, 10),
-    shareId: w.share_id,
-  })), [dbWorks])
+  const [renaming, setRenaming] = useState<WorkWithTemplate | null>(null)
+  const [deleting, setDeleting] = useState<WorkWithTemplate | null>(null)
+  const [isDeleting, setIsDeleting] = useState(false)
 
-  const [filter, setFilter] = useState<WorkStatus>('all')
-  const [menuOpen, setMenuOpen] = useState<string | null>(null)
-
-  // 이름 변경 모달 상태
-  const [editingWork, setEditingWork] = useState<Work | null>(null)
-  const [editTitle, setEditTitle] = useState('')
-
-  // 삭제 확인 모달 상태
-  const [deletingWork, setDeletingWork] = useState<Work | null>(null)
-
-  // 토스트 메시지 상태
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null)
-
-  // 토스트 표시 함수
-  const showToast = useCallback((message: string, type: 'success' | 'error' = 'success') => {
-    setToast({ message, type })
-    setTimeout(() => setToast(null), 3000)
-  }, [])
-
-  // 이름 변경 시작
-  const startRename = (work: Work) => {
-    setEditingWork(work)
-    setEditTitle(work.title)
-    setMenuOpen(null)
-  }
-
-  // 이름 변경 저장
-  const saveRename = async () => {
-    if (!editingWork || !editTitle.trim()) return
-    const ok = await updateWork(editingWork.id, { title: editTitle.trim() })
-    setEditingWork(null)
-    showToast(ok ? '이름이 변경되었어요' : '변경에 실패했어요', ok ? 'success' : 'error')
-  }
-
-  // 공개/비공개 토글 (share_status 전환)
-  const toggleVisibility = async (workId: string) => {
-    const work = works.find(w => w.id === workId)
-    if (!work) return
-    const nextPublic = !work.isPublic
-    const ok = await updateWork(workId, { share_status: nextPublic ? 'public' : 'private' })
-    if (ok) showToast(nextPublic ? '공개로 전환되었어요' : '비공개로 전환되었어요')
-    setMenuOpen(null)
-  }
-
-  // 삭제 확인 시작
-  const startDelete = (work: Work) => {
-    setDeletingWork(work)
-    setMenuOpen(null)
-  }
-
-  // 삭제 실행
-  const confirmDelete = async () => {
-    if (!deletingWork) return
-    const ok = await deleteWork(deletingWork.id)
-    setDeletingWork(null)
-    showToast(ok ? '작업이 삭제되었어요' : '삭제에 실패했어요', ok ? 'success' : 'error')
-  }
-
-  // 공유하기 — share_id 기반 공유 링크(공개 상태여야 열림)
-  const handleShare = async (work: Work) => {
-    if (!work.shareId) {
-      showToast('공개로 전환하면 공유 링크가 생겨요')
-      setMenuOpen(null)
+  // 공유는 서버 작품만 — 링크(일부 공개)를 만들거나 있던 것을 복사한다
+  const handleShare = async (work: WorkWithTemplate) => {
+    const share = await generateShareLink(work.id)
+    if (!share) {
+      toast.error('링크를 만들지 못했어요')
       return
     }
-    const shareUrl = `${window.location.origin}/share/${work.shareId}`
-
+    const url = share.shareUrl
     if (navigator.share) {
-      navigator.share({
-        title: work.title,
-        text: `${work.title} - Pairy에서 만든 작품`,
-        url: shareUrl,
-      }).catch(() => {
-        // 사용자가 공유를 취소한 경우
-      })
-    } else {
-      // 클립보드에 복사 (폴백 지원)
-      const success = await copyToClipboard(shareUrl)
-      if (success) {
-        showToast('링크가 복사되었어요')
-      } else {
-        showToast('링크 복사에 실패했어요', 'error')
-      }
+      navigator.share({ title: work.title, url }).catch(() => {})
+      return
     }
-    setMenuOpen(null)
+    if (await copyToClipboard(url)) toast.success('링크를 복사했어요')
+    else toast.error('링크를 복사하지 못했어요')
   }
 
-  const filteredWorks = works.filter((work) => {
-    if (filter === 'all') return true
-    return work.status === filter
-  })
+  const confirmDelete = async () => {
+    if (!deleting) return
+    setIsDeleting(true)
+    const ok = await deleteWork(deleting.id)
+    setIsDeleting(false)
+    setDeleting(null)
+    if (ok) toast.success('작품을 지웠어요')
+    else toast.error('지우지 못했어요')
+  }
+
+  const menuFor = (work: WorkWithTemplate): CardMenuItem[] => [
+    {
+      label: '열기',
+      icon: ExternalLink,
+      onSelect: () => router.push(work.href),
+    },
+    ...(work.isLocal
+      ? []
+      : [
+          {
+            label: '링크 복사',
+            icon: Link2,
+            onSelect: () => void handleShare(work),
+          },
+        ]),
+    { label: '이름 바꾸기', icon: Pencil, onSelect: () => setRenaming(work) },
+    {
+      label: '지우기',
+      icon: Trash2,
+      onSelect: () => setDeleting(work),
+      danger: true,
+    },
+  ]
 
   return (
     <div>
-      {/* Toast */}
-      {toast && (
-        <div
-          className={cn(
-            'fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-3 rounded-xl shadow-lg animate-fade-in',
-            toast.type === 'success' ? 'bg-gray-900 text-white' : 'bg-red-500 text-white'
-          )}
-        >
-          {toast.message}
-        </div>
-      )}
+      <MyPageHeader
+        title="작품"
+        count={works.length}
+        action={
+          works.length > 0 && (
+            <Button asChild size="sm">
+              <Link href="/editor/new">틀 채우기</Link>
+            </Button>
+          )
+        }
+      />
 
-      {/* Header */}
-      <div className="flex items-center justify-between mb-6">
-        <div className="flex items-center gap-2">
-          <h2 className="text-lg font-bold text-gray-900">내 작업</h2>
-          <span className="text-sm text-gray-500">({works.length})</span>
-        </div>
-        <Button asChild>
-          <Link href="/templates">
-            <Plus className="w-4 h-4 mr-2" />
-            새 작업
-          </Link>
-        </Button>
-      </div>
-
-      {/* Filter */}
-      <div className="flex gap-2 mb-6">
-        {[
-          { value: 'all', label: '전체' },
-          { value: 'completed', label: '완료' },
-          { value: 'draft', label: '작성 중' },
-        ].map((item) => (
-          <button
-            key={item.value}
-            onClick={() => setFilter(item.value as WorkStatus)}
-            className={cn(
-              'px-4 py-2 rounded-full text-sm font-medium transition-all',
-              filter === item.value
-                ? 'bg-primary-400 text-white'
-                : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-            )}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Works Grid */}
       {isLoading ? (
-        <div className="flex justify-center py-16">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary-300 border-t-transparent" />
-        </div>
-      ) : filteredWorks.length > 0 ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredWorks.map((work) => (
-            <div
-              key={work.id}
-              className="bg-white rounded-[20px] border border-gray-200 overflow-hidden hover:shadow-md transition-all group"
-            >
-              {/* Preview */}
-              <Link href={`/editor/${work.id}`}>
-                <div className="aspect-[4/3] bg-gradient-to-br from-primary-200 to-accent-200 flex items-center justify-center text-5xl relative">
-                  {work.emoji}
-                  {work.status === 'draft' && (
-                    <div className="absolute top-3 left-3">
-                      <Tag variant="outline">작성 중</Tag>
-                    </div>
-                  )}
-                </div>
-              </Link>
-
-              {/* Content */}
-              <div className="p-4">
-                <div className="flex items-start justify-between">
-                  <div className="flex-1 min-w-0">
-                    <Link href={`/editor/${work.id}`}>
-                      <h3 className="font-semibold text-gray-900 truncate group-hover:text-primary-400 transition-colors">
-                        {work.title}
-                      </h3>
-                    </Link>
-                    <p className="text-sm text-gray-500 truncate">{work.templateTitle}</p>
-                  </div>
-
-                  {/* Menu */}
-                  <div className="relative">
-                    <button
-                      onClick={() => setMenuOpen(menuOpen === work.id ? null : work.id)}
-                      className="p-1 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100"
-                    >
-                      <MoreVertical className="w-5 h-5" />
-                    </button>
-
-                    {menuOpen === work.id && (
-                      <>
-                        <div
-                          className="fixed inset-0 z-40"
-                          onClick={() => setMenuOpen(null)}
-                        />
-                        <div className="absolute right-0 mt-1 w-40 bg-white rounded-xl shadow-lg border border-gray-200 py-1 z-50 animate-scale-in">
-                          <button
-                            onClick={() => startRename(work)}
-                            className="w-full flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-                          >
-                            <Edit2 className="w-4 h-4" />
-                            이름 변경
-                          </button>
-                          <button
-                            onClick={() => handleShare(work)}
-                            className="w-full flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-                          >
-                            <Share2 className="w-4 h-4" />
-                            공유하기
-                          </button>
-                          <button
-                            onClick={() => toggleVisibility(work.id)}
-                            className="w-full flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-                          >
-                            {work.isPublic ? (
-                              <>
-                                <EyeOff className="w-4 h-4" />
-                                비공개로 전환
-                              </>
-                            ) : (
-                              <>
-                                <Eye className="w-4 h-4" />
-                                공개로 전환
-                              </>
-                            )}
-                          </button>
-                          <hr className="my-1 border-gray-100" />
-                          <button
-                            onClick={() => startDelete(work)}
-                            className="w-full flex items-center gap-2 px-4 py-2 text-sm text-red-600 hover:bg-red-50"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                            삭제
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3 mt-3 text-xs text-gray-400">
-                  <span className="flex items-center gap-1">
-                    <Clock className="w-3 h-3" />
-                    {work.updatedAt}
-                  </span>
-                  <span className="flex items-center gap-1">
-                    {work.isPublic ? (
-                      <>
-                        <Eye className="w-3 h-3" />
-                        공개
-                      </>
-                    ) : (
-                      <>
-                        <EyeOff className="w-3 h-3" />
-                        비공개
-                      </>
-                    )}
-                  </span>
-                </div>
-              </div>
-            </div>
+        <ul className={CARD_GRID} aria-hidden="true">
+          {[0, 1, 2, 3].map((i) => (
+            <li key={i}>
+              <Skeleton className="aspect-[4/5] h-auto rounded-[20px]" />
+              <Skeleton className="mx-1 mt-3 h-4 w-2/3" />
+              <Skeleton className="mx-1 mt-2 h-3 w-1/3" />
+            </li>
           ))}
+        </ul>
+      ) : error && works.length === 0 ? (
+        <EmptyState title="작품을 불러오지 못했어요" actionLabel="다시 시도" onAction={refetch} />
+      ) : works.length === 0 ? (
+        <div className="rounded-[20px] border-[1.5px] border-dashed border-line bg-card">
+          <EmptyState
+            variant="works"
+            title="아직 만든 작품이 없어요"
+            actionLabel="틀 채우기"
+            actionHref="/editor/new"
+          />
         </div>
       ) : (
-        <div className="text-center py-16 bg-gray-50 rounded-[20px]">
-          <div className="text-6xl mb-4">📝</div>
-          <h3 className="text-lg font-semibold text-gray-900 mb-2">
-            {filter === 'all' ? '아직 작업이 없어요' : '해당하는 작업이 없어요'}
-          </h3>
-          <p className="text-gray-500 mb-6">
-            틀을 선택해서 새로운 작업을 시작해보세요!
-          </p>
-          <Button asChild>
-            <Link href="/templates">틀 둘러보기</Link>
+        <ul className={CARD_GRID}>
+          {works.map((work) => (
+            <li key={work.id} className="group min-w-0">
+              <Link href={work.href} className="relative block rounded-[20px]" tabIndex={-1} aria-hidden="true">
+                <PaperThumb
+                  src={work.thumbnail_url || work.template?.preview_url}
+                  palette={work.template ? getCatalogTemplate(work.template.id)?.palette : undefined}
+                  className="group-hover:border-outline"
+                />
+              </Link>
+              <div className="mt-3 flex items-start gap-1 pl-1">
+                <div className="min-w-0 flex-1">
+                  <Link href={work.href} className="block truncate text-[15px] font-bold leading-snug text-ink">
+                    {work.title || '제목 없음'}
+                  </Link>
+                  <p className="mt-0.5 truncate text-[13px] leading-snug text-ink-soft">
+                    {work.isLocal && '이 브라우저 · '}
+                    {formatTimeAgo(work.updated_at || work.created_at)}
+                  </p>
+                </div>
+                <CardMenu label={`${work.title} 메뉴`} items={menuFor(work)} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {renaming && (
+        <RenameModal
+          initial={renaming.title}
+          onClose={() => setRenaming(null)}
+          onSave={async (title) => {
+            const ok = await updateWork(renaming.id, { title })
+            setRenaming(null)
+            if (ok) toast.success('이름을 바꿨어요')
+            else toast.error('바꾸지 못했어요')
+          }}
+        />
+      )}
+
+      <ConfirmDialog
+        isOpen={!!deleting}
+        title="작품을 지울까요?"
+        detail={deleting?.title}
+        confirmLabel="지우기"
+        danger
+        isLoading={isDeleting}
+        onConfirm={confirmDelete}
+        onClose={() => setDeleting(null)}
+      />
+    </div>
+  )
+}
+
+function RenameModal({
+  initial,
+  onClose,
+  onSave,
+}: {
+  initial: string
+  onClose: () => void
+  onSave: (title: string) => Promise<void>
+}) {
+  const [title, setTitle] = useState(initial)
+  const [isSaving, setIsSaving] = useState(false)
+  const value = title.trim()
+
+  const submit = async () => {
+    if (!value || isSaving) return
+    setIsSaving(true)
+    await onSave(value)
+  }
+
+  return (
+    <Modal isOpen onClose={() => !isSaving && onClose()} title="이름 바꾸기" size="sm">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          void submit()
+        }}
+      >
+        <Input
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          aria-label="작품 이름"
+          maxLength={60}
+          autoFocus
+          className="mt-3"
+        />
+        <div className="mt-6 grid grid-cols-2 gap-3">
+          <Button type="button" variant="outline" onClick={onClose} disabled={isSaving}>
+            취소
+          </Button>
+          <Button type="submit" isLoading={isSaving} disabled={!value}>
+            저장
           </Button>
         </div>
-      )}
-
-      {/* Rename Modal */}
-      {editingWork && (
-        <Modal
-          isOpen
-          onClose={() => setEditingWork(null)}
-          ariaLabel="이름 변경"
-          showClose={false}
-          className="max-w-[400px]"
-        >
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-xl font-bold text-gray-900">이름 변경</h3>
-              <button
-                onClick={() => setEditingWork(null)}
-                aria-label="닫기"
-                className="p-2 hover:bg-gray-100 rounded-full transition-colors"
-              >
-                <X className="w-5 h-5 text-gray-500" />
-              </button>
-            </div>
-
-            <input
-              type="text"
-              value={editTitle}
-              onChange={(e) => setEditTitle(e.target.value)}
-              placeholder="작업 이름을 입력하세요"
-              className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-300 focus:border-transparent mb-6"
-              autoFocus
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') saveRename()
-              }}
-            />
-
-            <div className="flex gap-3">
-              <Button
-                variant="ghost"
-                className="flex-1"
-                onClick={() => setEditingWork(null)}
-              >
-                취소
-              </Button>
-              <Button
-                className="flex-1"
-                onClick={saveRename}
-                disabled={!editTitle.trim()}
-              >
-                <Check className="w-4 h-4 mr-1" />
-                저장
-              </Button>
-            </div>
-        </Modal>
-      )}
-
-      {/* Delete Confirmation Modal */}
-      {deletingWork && (
-        <Modal
-          isOpen
-          onClose={() => setDeletingWork(null)}
-          ariaLabel="작업 삭제 확인"
-          showClose={false}
-          className="max-w-[400px]"
-        >
-            <div className="text-center mb-6">
-              <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-red-100 flex items-center justify-center">
-                <AlertTriangle className="w-8 h-8 text-red-500" />
-              </div>
-              <h3 className="text-xl font-bold text-gray-900 mb-2">
-                작업을 삭제할까요?
-              </h3>
-              <p className="text-gray-500 text-sm">
-                &ldquo;{deletingWork.title}&rdquo;을(를) 삭제하면 복구할 수 없어요.
-              </p>
-            </div>
-
-            <div className="flex gap-3">
-              <Button
-                variant="ghost"
-                className="flex-1"
-                onClick={() => setDeletingWork(null)}
-              >
-                취소
-              </Button>
-              <Button
-                variant="primary"
-                className="flex-1 !bg-red-500 hover:!bg-red-600"
-                onClick={confirmDelete}
-              >
-                <Trash2 className="w-4 h-4 mr-1" />
-                삭제
-              </Button>
-            </div>
-        </Modal>
-      )}
-    </div>
+      </form>
+    </Modal>
   )
 }

@@ -67,9 +67,9 @@ export function useLikes(templateId: string, initialLikeCount?: number): UseLike
         // 데모 모드: localStorage에서 좋아요 상태 로드
         const demoLikes = getDemoLikes()
         setIsLiked(demoLikes.has(templateId))
-        // 초기값이 없으면 그대로 사용 (샘플 데이터는 이미 값이 있음)
+        // 초기값이 없으면 이 브라우저의 내 좋아요만 센다(지어낸 숫자 없음).
         if (initialLikeCount === undefined) {
-          setLikeCount(Math.floor(Math.random() * 500) + 50)
+          setLikeCount(demoLikes.has(templateId) ? 1 : 0)
         }
         setIsLoading(false)
         return

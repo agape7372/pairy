@@ -1,16 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { getRequestUser } from '@/lib/auth/requestUser'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { SUBSCRIPTION_PRICE_KRW, SUBSCRIPTION_GRANT_DAYS, makeOrderId } from '@/lib/payments/toss'
 
 // 결제 준비: pending 결제 row 를 서버가 생성하고 orderId·amount 를 확정한다.
 // body 없음 = 구독 / { templateId } = 마켓 단건구매(M4). 금액은 둘 다 서버가 정함(금액 위조 차단).
 export async function POST(req: NextRequest) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getRequestUser(req)
 
   if (!user) {
     return NextResponse.json({ error: '로그인이 필요합니다.' }, { status: 401 })
+  }
+  // 둘러보기(익명) 계정은 결제하지 않는다 — 기기를 잃으면 산 것을 되찾을 길이 없다.
+  if (user.is_anonymous) {
+    return NextResponse.json({ error: '먼저 계정을 연결해 주세요.' }, { status: 403 })
   }
 
   const body = await req.json().catch(() => null)

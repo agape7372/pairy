@@ -1,0 +1,776 @@
+{
+  "id": "ticket-for-two",
+  "name": "둘이 보는 영화표",
+  "description": "두 이름이 찍힌 입장권",
+  "category": "pair",
+  "thumbnail": "/templates/thumbnails/ticket-for-two.webp",
+  "author": "페어리",
+  "version": "3.0.0",
+  "tags": [
+    "커플",
+    "친구",
+    "초대장"
+  ],
+  "canvas": {
+    "width": 1200,
+    "height": 675,
+    "backgroundColor": "#FFF8F1",
+    "pixelRatio": 2
+  },
+  "colors": [
+    {
+      "key": "primaryColor",
+      "label": "A 색",
+      "defaultValue": "#FF9FB1"
+    },
+    {
+      "key": "secondaryColor",
+      "label": "B 색",
+      "defaultValue": "#84E2D0"
+    },
+    {
+      "key": "accentColor",
+      "label": "바탕",
+      "defaultValue": "#FFF4CC"
+    },
+    {
+      "key": "textColor",
+      "label": "글자",
+      "defaultValue": "#2E2226"
+    }
+  ],
+  "layers": {
+    "background": {
+      "type": "solid",
+      "color": "accentColor"
+    },
+    "overlays": [],
+    "slots": [
+      {
+        "id": "slot-a",
+        "name": "A 캐릭터",
+        "dataKey": "characterA",
+        "transform": {
+          "x": 100,
+          "y": 182,
+          "width": 240,
+          "height": 320
+        },
+        "mask": {
+          "type": "shape",
+          "shape": "rect"
+        },
+        "imageFit": "cover",
+        "placeholder": "/templates/placeholders/slot-a-3x4.svg",
+        "clickable": true
+      },
+      {
+        "id": "slot-b",
+        "name": "B 캐릭터",
+        "dataKey": "characterB",
+        "transform": {
+          "x": 356,
+          "y": 182,
+          "width": 240,
+          "height": 320
+        },
+        "mask": {
+          "type": "shape",
+          "shape": "rect"
+        },
+        "imageFit": "cover",
+        "placeholder": "/templates/placeholders/slot-b-3x4.svg",
+        "clickable": true
+      }
+    ],
+    "dynamicShapes": [
+      {
+        "id": "dots",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 17 22 A 5 5 0 1 0 27 22 A 5 5 0 1 0 17 22 Z M 57 22 A 5 5 0 1 0 67 22 A 5 5 0 1 0 57 22 Z M 97 22 A 5 5 0 1 0 107 22 A 5 5 0 1 0 97 22 Z M 137 22 A 5 5 0 1 0 147 22 A 5 5 0 1 0 137 22 Z M 177 22 A 5 5 0 1 0 187 22 A 5 5 0 1 0 177 22 Z M 217 22 A 5 5 0 1 0 227 22 A 5 5 0 1 0 217 22 Z M 257 22 A 5 5 0 1 0 267 22 A 5 5 0 1 0 257 22 Z M 297 22 A 5 5 0 1 0 307 22 A 5 5 0 1 0 297 22 Z M 337 22 A 5 5 0 1 0 347 22 A 5 5 0 1 0 337 22 Z M 377 22 A 5 5 0 1 0 387 22 A 5 5 0 1 0 377 22 Z M 417 22 A 5 5 0 1 0 427 22 A 5 5 0 1 0 417 22 Z M 457 22 A 5 5 0 1 0 467 22 A 5 5 0 1 0 457 22 Z M 497 22 A 5 5 0 1 0 507 22 A 5 5 0 1 0 497 22 Z M 537 22 A 5 5 0 1 0 547 22 A 5 5 0 1 0 537 22 Z M 577 22 A 5 5 0 1 0 587 22 A 5 5 0 1 0 577 22 Z M 617 22 A 5 5 0 1 0 627 22 A 5 5 0 1 0 617 22 Z M 657 22 A 5 5 0 1 0 667 22 A 5 5 0 1 0 657 22 Z M 697 22 A 5 5 0 1 0 707 22 A 5 5 0 1 0 697 22 Z M 737 22 A 5 5 0 1 0 747 22 A 5 5 0 1 0 737 22 Z M 777 22 A 5 5 0 1 0 787 22 A 5 5 0 1 0 777 22 Z M 817 22 A 5 5 0 1 0 827 22 A 5 5 0 1 0 817 22 Z M 857 22 A 5 5 0 1 0 867 22 A 5 5 0 1 0 857 22 Z M 897 22 A 5 5 0 1 0 907 22 A 5 5 0 1 0 897 22 Z M 937 22 A 5 5 0 1 0 947 22 A 5 5 0 1 0 937 22 Z M 977 22 A 5 5 0 1 0 987 22 A 5 5 0 1 0 977 22 Z M 1017 22 A 5 5 0 1 0 1027 22 A 5 5 0 1 0 1017 22 Z M 1057 22 A 5 5 0 1 0 1067 22 A 5 5 0 1 0 1057 22 Z M 1097 22 A 5 5 0 1 0 1107 22 A 5 5 0 1 0 1097 22 Z M 1137 22 A 5 5 0 1 0 1147 22 A 5 5 0 1 0 1137 22 Z M 1177 22 A 5 5 0 1 0 1187 22 A 5 5 0 1 0 1177 22 Z M 37 62 A 5 5 0 1 0 47 62 A 5 5 0 1 0 37 62 Z M 77 62 A 5 5 0 1 0 87 62 A 5 5 0 1 0 77 62 Z M 117 62 A 5 5 0 1 0 127 62 A 5 5 0 1 0 117 62 Z M 157 62 A 5 5 0 1 0 167 62 A 5 5 0 1 0 157 62 Z M 197 62 A 5 5 0 1 0 207 62 A 5 5 0 1 0 197 62 Z M 237 62 A 5 5 0 1 0 247 62 A 5 5 0 1 0 237 62 Z M 277 62 A 5 5 0 1 0 287 62 A 5 5 0 1 0 277 62 Z M 317 62 A 5 5 0 1 0 327 62 A 5 5 0 1 0 317 62 Z M 357 62 A 5 5 0 1 0 367 62 A 5 5 0 1 0 357 62 Z M 397 62 A 5 5 0 1 0 407 62 A 5 5 0 1 0 397 62 Z M 437 62 A 5 5 0 1 0 447 62 A 5 5 0 1 0 437 62 Z M 477 62 A 5 5 0 1 0 487 62 A 5 5 0 1 0 477 62 Z M 517 62 A 5 5 0 1 0 527 62 A 5 5 0 1 0 517 62 Z M 557 62 A 5 5 0 1 0 567 62 A 5 5 0 1 0 557 62 Z M 597 62 A 5 5 0 1 0 607 62 A 5 5 0 1 0 597 62 Z M 637 62 A 5 5 0 1 0 647 62 A 5 5 0 1 0 637 62 Z M 677 62 A 5 5 0 1 0 687 62 A 5 5 0 1 0 677 62 Z M 717 62 A 5 5 0 1 0 727 62 A 5 5 0 1 0 717 62 Z M 757 62 A 5 5 0 1 0 767 62 A 5 5 0 1 0 757 62 Z M 797 62 A 5 5 0 1 0 807 62 A 5 5 0 1 0 797 62 Z M 837 62 A 5 5 0 1 0 847 62 A 5 5 0 1 0 837 62 Z M 877 62 A 5 5 0 1 0 887 62 A 5 5 0 1 0 877 62 Z M 917 62 A 5 5 0 1 0 927 62 A 5 5 0 1 0 917 62 Z M 957 62 A 5 5 0 1 0 967 62 A 5 5 0 1 0 957 62 Z M 997 62 A 5 5 0 1 0 1007 62 A 5 5 0 1 0 997 62 Z M 1037 62 A 5 5 0 1 0 1047 62 A 5 5 0 1 0 1037 62 Z M 1077 62 A 5 5 0 1 0 1087 62 A 5 5 0 1 0 1077 62 Z M 1117 62 A 5 5 0 1 0 1127 62 A 5 5 0 1 0 1117 62 Z M 1157 62 A 5 5 0 1 0 1167 62 A 5 5 0 1 0 1157 62 Z M 17 102 A 5 5 0 1 0 27 102 A 5 5 0 1 0 17 102 Z M 1177 102 A 5 5 0 1 0 1187 102 A 5 5 0 1 0 1177 102 Z M 37 142 A 5 5 0 1 0 47 142 A 5 5 0 1 0 37 142 Z M 1157 142 A 5 5 0 1 0 1167 142 A 5 5 0 1 0 1157 142 Z M 17 182 A 5 5 0 1 0 27 182 A 5 5 0 1 0 17 182 Z M 1177 182 A 5 5 0 1 0 1187 182 A 5 5 0 1 0 1177 182 Z M 37 222 A 5 5 0 1 0 47 222 A 5 5 0 1 0 37 222 Z M 1157 222 A 5 5 0 1 0 1167 222 A 5 5 0 1 0 1157 222 Z M 17 262 A 5 5 0 1 0 27 262 A 5 5 0 1 0 17 262 Z M 1177 262 A 5 5 0 1 0 1187 262 A 5 5 0 1 0 1177 262 Z M 37 302 A 5 5 0 1 0 47 302 A 5 5 0 1 0 37 302 Z M 1157 302 A 5 5 0 1 0 1167 302 A 5 5 0 1 0 1157 302 Z M 17 342 A 5 5 0 1 0 27 342 A 5 5 0 1 0 17 342 Z M 1177 342 A 5 5 0 1 0 1187 342 A 5 5 0 1 0 1177 342 Z M 37 382 A 5 5 0 1 0 47 382 A 5 5 0 1 0 37 382 Z M 1157 382 A 5 5 0 1 0 1167 382 A 5 5 0 1 0 1157 382 Z M 17 422 A 5 5 0 1 0 27 422 A 5 5 0 1 0 17 422 Z M 1177 422 A 5 5 0 1 0 1187 422 A 5 5 0 1 0 1177 422 Z M 37 462 A 5 5 0 1 0 47 462 A 5 5 0 1 0 37 462 Z M 1157 462 A 5 5 0 1 0 1167 462 A 5 5 0 1 0 1157 462 Z M 17 502 A 5 5 0 1 0 27 502 A 5 5 0 1 0 17 502 Z M 1177 502 A 5 5 0 1 0 1187 502 A 5 5 0 1 0 1177 502 Z M 37 542 A 5 5 0 1 0 47 542 A 5 5 0 1 0 37 542 Z M 1157 542 A 5 5 0 1 0 1167 542 A 5 5 0 1 0 1157 542 Z M 17 582 A 5 5 0 1 0 27 582 A 5 5 0 1 0 17 582 Z M 1177 582 A 5 5 0 1 0 1187 582 A 5 5 0 1 0 1177 582 Z M 37 622 A 5 5 0 1 0 47 622 A 5 5 0 1 0 37 622 Z M 77 622 A 5 5 0 1 0 87 622 A 5 5 0 1 0 77 622 Z M 117 622 A 5 5 0 1 0 127 622 A 5 5 0 1 0 117 622 Z M 157 622 A 5 5 0 1 0 167 622 A 5 5 0 1 0 157 622 Z M 197 622 A 5 5 0 1 0 207 622 A 5 5 0 1 0 197 622 Z M 237 622 A 5 5 0 1 0 247 622 A 5 5 0 1 0 237 622 Z M 277 622 A 5 5 0 1 0 287 622 A 5 5 0 1 0 277 622 Z M 317 622 A 5 5 0 1 0 327 622 A 5 5 0 1 0 317 622 Z M 357 622 A 5 5 0 1 0 367 622 A 5 5 0 1 0 357 622 Z M 397 622 A 5 5 0 1 0 407 622 A 5 5 0 1 0 397 622 Z M 437 622 A 5 5 0 1 0 447 622 A 5 5 0 1 0 437 622 Z M 477 622 A 5 5 0 1 0 487 622 A 5 5 0 1 0 477 622 Z M 517 622 A 5 5 0 1 0 527 622 A 5 5 0 1 0 517 622 Z M 557 622 A 5 5 0 1 0 567 622 A 5 5 0 1 0 557 622 Z M 597 622 A 5 5 0 1 0 607 622 A 5 5 0 1 0 597 622 Z M 637 622 A 5 5 0 1 0 647 622 A 5 5 0 1 0 637 622 Z M 677 622 A 5 5 0 1 0 687 622 A 5 5 0 1 0 677 622 Z M 717 622 A 5 5 0 1 0 727 622 A 5 5 0 1 0 717 622 Z M 757 622 A 5 5 0 1 0 767 622 A 5 5 0 1 0 757 622 Z M 797 622 A 5 5 0 1 0 807 622 A 5 5 0 1 0 797 622 Z M 837 622 A 5 5 0 1 0 847 622 A 5 5 0 1 0 837 622 Z M 877 622 A 5 5 0 1 0 887 622 A 5 5 0 1 0 877 622 Z M 917 622 A 5 5 0 1 0 927 622 A 5 5 0 1 0 917 622 Z M 957 622 A 5 5 0 1 0 967 622 A 5 5 0 1 0 957 622 Z M 997 622 A 5 5 0 1 0 1007 622 A 5 5 0 1 0 997 622 Z M 1037 622 A 5 5 0 1 0 1047 622 A 5 5 0 1 0 1037 622 Z M 1077 622 A 5 5 0 1 0 1087 622 A 5 5 0 1 0 1077 622 Z M 1117 622 A 5 5 0 1 0 1127 622 A 5 5 0 1 0 1117 622 Z M 1157 622 A 5 5 0 1 0 1167 622 A 5 5 0 1 0 1157 622 Z M 17 662 A 5 5 0 1 0 27 662 A 5 5 0 1 0 17 662 Z M 57 662 A 5 5 0 1 0 67 662 A 5 5 0 1 0 57 662 Z M 97 662 A 5 5 0 1 0 107 662 A 5 5 0 1 0 97 662 Z M 137 662 A 5 5 0 1 0 147 662 A 5 5 0 1 0 137 662 Z M 177 662 A 5 5 0 1 0 187 662 A 5 5 0 1 0 177 662 Z M 217 662 A 5 5 0 1 0 227 662 A 5 5 0 1 0 217 662 Z M 257 662 A 5 5 0 1 0 267 662 A 5 5 0 1 0 257 662 Z M 297 662 A 5 5 0 1 0 307 662 A 5 5 0 1 0 297 662 Z M 337 662 A 5 5 0 1 0 347 662 A 5 5 0 1 0 337 662 Z M 377 662 A 5 5 0 1 0 387 662 A 5 5 0 1 0 377 662 Z M 417 662 A 5 5 0 1 0 427 662 A 5 5 0 1 0 417 662 Z M 457 662 A 5 5 0 1 0 467 662 A 5 5 0 1 0 457 662 Z M 497 662 A 5 5 0 1 0 507 662 A 5 5 0 1 0 497 662 Z M 537 662 A 5 5 0 1 0 547 662 A 5 5 0 1 0 537 662 Z M 577 662 A 5 5 0 1 0 587 662 A 5 5 0 1 0 577 662 Z M 617 662 A 5 5 0 1 0 627 662 A 5 5 0 1 0 617 662 Z M 657 662 A 5 5 0 1 0 667 662 A 5 5 0 1 0 657 662 Z M 697 662 A 5 5 0 1 0 707 662 A 5 5 0 1 0 697 662 Z M 737 662 A 5 5 0 1 0 747 662 A 5 5 0 1 0 737 662 Z M 777 662 A 5 5 0 1 0 787 662 A 5 5 0 1 0 777 662 Z M 817 662 A 5 5 0 1 0 827 662 A 5 5 0 1 0 817 662 Z M 857 662 A 5 5 0 1 0 867 662 A 5 5 0 1 0 857 662 Z M 897 662 A 5 5 0 1 0 907 662 A 5 5 0 1 0 897 662 Z M 937 662 A 5 5 0 1 0 947 662 A 5 5 0 1 0 937 662 Z M 977 662 A 5 5 0 1 0 987 662 A 5 5 0 1 0 977 662 Z M 1017 662 A 5 5 0 1 0 1027 662 A 5 5 0 1 0 1017 662 Z M 1057 662 A 5 5 0 1 0 1067 662 A 5 5 0 1 0 1057 662 Z M 1097 662 A 5 5 0 1 0 1107 662 A 5 5 0 1 0 1097 662 Z M 1137 662 A 5 5 0 1 0 1147 662 A 5 5 0 1 0 1137 662 Z M 1177 662 A 5 5 0 1 0 1187 662 A 5 5 0 1 0 1177 662 Z",
+        "fill": "#FFFDFA"
+      },
+      {
+        "id": "ticket-shadow",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 1130 98 L 1140 98 L 1140 598 L 80 598 L 80 588 L 1130 588 Z",
+        "fill": "#2E2226"
+      },
+      {
+        "id": "ticket",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 88 88 H 852 A 18 18 0 0 0 888 88 H 1112 A 18 18 0 0 1 1130 106 V 570 A 18 18 0 0 1 1112 588 H 888 A 18 18 0 0 0 852 588 H 88 A 18 18 0 0 1 70 570 V 106 A 18 18 0 0 1 88 88 Z M 100 182 L 100 502 L 340 502 L 340 182 Z M 356 182 L 356 502 L 596 502 L 596 182 Z",
+        "fill": "#FFFDFA"
+      },
+      {
+        "id": "stub",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 888 88 H 1112 A 18 18 0 0 1 1130 106 V 570 A 18 18 0 0 1 1112 588 H 888 A 18 18 0 0 0 870 570 V 106 A 18 18 0 0 0 888 88 Z",
+        "fill": "secondaryColor"
+      },
+      {
+        "id": "ticket-line",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 88 88 H 852 A 18 18 0 0 0 888 88 H 1112 A 18 18 0 0 1 1130 106 V 570 A 18 18 0 0 1 1112 588 H 888 A 18 18 0 0 0 852 588 H 88 A 18 18 0 0 1 70 570 V 106 A 18 18 0 0 1 88 88 Z",
+        "stroke": {
+          "color": "textColor",
+          "width": 3,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "perforation",
+        "type": "line",
+        "transform": {
+          "x": 870,
+          "y": 116,
+          "width": 0,
+          "height": 444
+        },
+        "stroke": {
+          "color": "textColor",
+          "width": 3,
+          "dashArray": [
+            0.5,
+            10
+          ],
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "header",
+        "type": "rect",
+        "transform": {
+          "x": 96,
+          "y": 112,
+          "width": 750,
+          "height": 46
+        },
+        "cornerRadius": 10,
+        "fill": "primaryColor",
+        "stroke": {
+          "color": "textColor",
+          "width": 2,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "photo-line-a",
+        "type": "rect",
+        "transform": {
+          "x": 100,
+          "y": 182,
+          "width": 240,
+          "height": 320
+        },
+        "stroke": {
+          "color": "textColor",
+          "width": 2.5,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "photo-line-b",
+        "type": "rect",
+        "transform": {
+          "x": 356,
+          "y": 182,
+          "width": 240,
+          "height": 320
+        },
+        "stroke": {
+          "color": "textColor",
+          "width": 2.5,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "info-line-0",
+        "type": "line",
+        "transform": {
+          "x": 626,
+          "y": 350,
+          "width": 220,
+          "height": 0
+        },
+        "stroke": {
+          "color": "textColor",
+          "width": 2.5,
+          "dashArray": [
+            0.5,
+            7
+          ],
+          "lineCap": "round",
+          "lineJoin": "round"
+        },
+        "opacity": 0.4
+      },
+      {
+        "id": "info-line-1",
+        "type": "line",
+        "transform": {
+          "x": 626,
+          "y": 422,
+          "width": 220,
+          "height": 0
+        },
+        "stroke": {
+          "color": "textColor",
+          "width": 2.5,
+          "dashArray": [
+            0.5,
+            7
+          ],
+          "lineCap": "round",
+          "lineJoin": "round"
+        },
+        "opacity": 0.4
+      },
+      {
+        "id": "info-line-2",
+        "type": "line",
+        "transform": {
+          "x": 626,
+          "y": 494,
+          "width": 220,
+          "height": 0
+        },
+        "stroke": {
+          "color": "textColor",
+          "width": 2.5,
+          "dashArray": [
+            0.5,
+            7
+          ],
+          "lineCap": "round",
+          "lineJoin": "round"
+        },
+        "opacity": 0.4
+      },
+      {
+        "id": "barcode",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 925 420 H 927 V 484 H 925 Z M 929 420 H 935 V 484 H 929 Z M 938 420 H 942 V 484 H 938 Z M 945 420 H 951 V 484 H 945 Z M 954 420 H 956 V 484 H 954 Z M 959 420 H 965 V 484 H 959 Z M 968 420 H 970 V 484 H 968 Z M 973 420 H 977 V 484 H 973 Z M 979 420 H 985 V 484 H 979 Z M 988 420 H 994 V 484 H 988 Z M 996 420 H 998 V 484 H 996 Z M 1001 420 H 1007 V 484 H 1001 Z M 1010 420 H 1016 V 484 H 1010 Z M 1019 420 H 1021 V 484 H 1019 Z M 1024 420 H 1026 V 484 H 1024 Z M 1029 420 H 1032 V 484 H 1029 Z M 1035 420 H 1037 V 484 H 1035 Z M 1040 420 H 1042 V 484 H 1040 Z M 1045 420 H 1047 V 484 H 1045 Z M 1049 420 H 1052 V 484 H 1049 Z M 1054 420 H 1060 V 484 H 1054 Z M 1065 420 H 1068 V 484 H 1065 Z M 1070 420 H 1072 V 484 H 1070 Z",
+        "fill": "textColor"
+      },
+      {
+        "id": "spark",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 1078 126 Q 1081.08 136.92 1092 140 Q 1081.08 143.08 1078 154 Q 1074.92 143.08 1064 140 Q 1074.92 136.92 1078 126 Z",
+        "fill": "#FFE08A",
+        "stroke": {
+          "color": "textColor",
+          "width": 2,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      }
+    ],
+    "texts": [
+      {
+        "id": "brand",
+        "dataKey": "brand",
+        "transform": {
+          "x": 276,
+          "y": 135,
+          "width": 330,
+          "height": 30
+        },
+        "defaultValue": "PAIRY CINEMA",
+        "style": {
+          "align": "left",
+          "verticalAlign": "middle",
+          "fontFamily": "Nanum Gothic",
+          "fontSize": 18,
+          "color": "textColor",
+          "fontWeight": "bold",
+          "letterSpacing": 5
+        }
+      },
+      {
+        "id": "admit",
+        "dataKey": "admit",
+        "transform": {
+          "x": 670,
+          "y": 135,
+          "width": 330,
+          "height": 30
+        },
+        "defaultValue": "ADMIT TWO",
+        "style": {
+          "align": "right",
+          "verticalAlign": "middle",
+          "fontFamily": "Nanum Gothic",
+          "fontSize": 18,
+          "color": "textColor",
+          "fontWeight": "bold",
+          "letterSpacing": 5
+        }
+      },
+      {
+        "id": "title",
+        "dataKey": "title",
+        "transform": {
+          "x": 736,
+          "y": 228,
+          "width": 220,
+          "height": 96
+        },
+        "defaultValue": "둘이 보는 영화",
+        "style": {
+          "align": "left",
+          "verticalAlign": "middle",
+          "fontFamily": "Jua",
+          "fontSize": 36,
+          "color": "textColor",
+          "lineHeight": 1.15
+        },
+        "maxLength": 16,
+        "multiline": true,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 18,
+          "wordBreak": "keep-all"
+        }
+      },
+      {
+        "id": "label-date",
+        "dataKey": "label_date",
+        "transform": {
+          "x": 736,
+          "y": 300,
+          "width": 220,
+          "height": 24
+        },
+        "defaultValue": "날짜",
+        "style": {
+          "align": "left",
+          "verticalAlign": "middle",
+          "fontFamily": "Nanum Gothic",
+          "fontSize": 17,
+          "color": "#6B5A5F",
+          "fontWeight": "bold",
+          "letterSpacing": 2
+        }
+      },
+      {
+        "id": "date",
+        "dataKey": "date",
+        "transform": {
+          "x": 736,
+          "y": 328,
+          "width": 220,
+          "height": 36
+        },
+        "defaultValue": "2026.12.24",
+        "style": {
+          "align": "left",
+          "verticalAlign": "middle",
+          "fontFamily": "Jua",
+          "fontSize": 28,
+          "color": "textColor"
+        },
+        "maxLength": 16,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 13,
+          "wordBreak": "keep-all"
+        }
+      },
+      {
+        "id": "label-time",
+        "dataKey": "label_time",
+        "transform": {
+          "x": 736,
+          "y": 372,
+          "width": 220,
+          "height": 24
+        },
+        "defaultValue": "시간",
+        "style": {
+          "align": "left",
+          "verticalAlign": "middle",
+          "fontFamily": "Nanum Gothic",
+          "fontSize": 17,
+          "color": "#6B5A5F",
+          "fontWeight": "bold",
+          "letterSpacing": 2
+        }
+      },
+      {
+        "id": "time",
+        "dataKey": "time",
+        "transform": {
+          "x": 736,
+          "y": 400,
+          "width": 220,
+          "height": 36
+        },
+        "defaultValue": "19:30",
+        "style": {
+          "align": "left",
+          "verticalAlign": "middle",
+          "fontFamily": "Jua",
+          "fontSize": 28,
+          "color": "textColor"
+        },
+        "maxLength": 16,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 13,
+          "wordBreak": "keep-all"
+        }
+      },
+      {
+        "id": "label-seat",
+        "dataKey": "label_seat",
+        "transform": {
+          "x": 736,
+          "y": 444,
+          "width": 220,
+          "height": 24
+        },
+        "defaultValue": "좌석",
+        "style": {
+          "align": "left",
+          "verticalAlign": "middle",
+          "fontFamily": "Nanum Gothic",
+          "fontSize": 17,
+          "color": "#6B5A5F",
+          "fontWeight": "bold",
+          "letterSpacing": 2
+        }
+      },
+      {
+        "id": "seat",
+        "dataKey": "seat",
+        "transform": {
+          "x": 736,
+          "y": 472,
+          "width": 220,
+          "height": 36
+        },
+        "defaultValue": "H열 7 · 8번",
+        "style": {
+          "align": "left",
+          "verticalAlign": "middle",
+          "fontFamily": "Jua",
+          "fontSize": 28,
+          "color": "textColor"
+        },
+        "maxLength": 16,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 13,
+          "wordBreak": "keep-all"
+        }
+      },
+      {
+        "id": "name-a",
+        "dataKey": "nameA",
+        "transform": {
+          "x": 220,
+          "y": 544,
+          "width": 196,
+          "height": 48
+        },
+        "defaultValue": "이름",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Jua",
+          "fontSize": 34,
+          "color": "textColor"
+        },
+        "maxLength": 10,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 14,
+          "wordBreak": "keep-all"
+        }
+      },
+      {
+        "id": "amp",
+        "dataKey": "ampMark",
+        "transform": {
+          "x": 348,
+          "y": 544,
+          "width": 34,
+          "height": 44
+        },
+        "defaultValue": "&",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Nanum Myeongjo",
+          "fontSize": 30,
+          "color": "textColor",
+          "fontWeight": "bold"
+        }
+      },
+      {
+        "id": "name-b",
+        "dataKey": "nameB",
+        "transform": {
+          "x": 476,
+          "y": 544,
+          "width": 196,
+          "height": 48
+        },
+        "defaultValue": "이름",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Jua",
+          "fontSize": 34,
+          "color": "textColor"
+        },
+        "maxLength": 10,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 14,
+          "wordBreak": "keep-all"
+        }
+      },
+      {
+        "id": "stub-title",
+        "dataKey": "stubTitle",
+        "transform": {
+          "x": 1000,
+          "y": 168,
+          "width": 220,
+          "height": 50
+        },
+        "defaultValue": "입장권",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Jua",
+          "fontSize": 40,
+          "color": "textColor"
+        }
+      },
+      {
+        "id": "stub-name-a",
+        "dataKey": "nameA",
+        "transform": {
+          "x": 1000,
+          "y": 246,
+          "width": 210,
+          "height": 38
+        },
+        "defaultValue": "이름",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Jua",
+          "fontSize": 30,
+          "color": "textColor"
+        },
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 12,
+          "wordBreak": "keep-all"
+        }
+      },
+      {
+        "id": "stub-and",
+        "dataKey": "stubAnd",
+        "transform": {
+          "x": 1000,
+          "y": 284,
+          "width": 40,
+          "height": 30
+        },
+        "defaultValue": "&",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Nanum Myeongjo",
+          "fontSize": 24,
+          "color": "textColor",
+          "fontWeight": "bold"
+        }
+      },
+      {
+        "id": "stub-name-b",
+        "dataKey": "nameB",
+        "transform": {
+          "x": 1000,
+          "y": 322,
+          "width": 210,
+          "height": 38
+        },
+        "defaultValue": "이름",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Jua",
+          "fontSize": 30,
+          "color": "textColor"
+        },
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 12,
+          "wordBreak": "keep-all"
+        }
+      },
+      {
+        "id": "serial",
+        "dataKey": "serial",
+        "transform": {
+          "x": 1000,
+          "y": 524,
+          "width": 220,
+          "height": 28
+        },
+        "defaultValue": "No. 0001",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Nanum Gothic",
+          "fontSize": 18,
+          "color": "textColor",
+          "fontWeight": "bold",
+          "letterSpacing": 3
+        },
+        "maxLength": 12
+      }
+    ]
+  },
+  "inputFields": [
+    {
+      "key": "title",
+      "type": "text",
+      "label": "영화 제목",
+      "placeholder": "둘이 보는 영화"
+    },
+    {
+      "key": "characterA",
+      "type": "image",
+      "label": "A 그림",
+      "slotId": "slot-a",
+      "required": true
+    },
+    {
+      "key": "nameA",
+      "type": "text",
+      "label": "이름",
+      "placeholder": "이름",
+      "slotId": "slot-a"
+    },
+    {
+      "key": "characterB",
+      "type": "image",
+      "label": "B 그림",
+      "slotId": "slot-b",
+      "required": true
+    },
+    {
+      "key": "nameB",
+      "type": "text",
+      "label": "이름",
+      "placeholder": "이름",
+      "slotId": "slot-b"
+    },
+    {
+      "key": "date",
+      "type": "text",
+      "label": "날짜",
+      "placeholder": "2026.12.24"
+    },
+    {
+      "key": "time",
+      "type": "text",
+      "label": "시간",
+      "placeholder": "19:30"
+    },
+    {
+      "key": "seat",
+      "type": "text",
+      "label": "좌석",
+      "placeholder": "H열 7 · 8번"
+    },
+    {
+      "key": "serial",
+      "type": "text",
+      "label": "번호",
+      "placeholder": "No. 0001"
+    }
+  ],
+  "fonts": [
+    {
+      "family": "Nanum Gothic",
+      "weights": [
+        "700"
+      ]
+    },
+    {
+      "family": "Jua",
+      "weights": [
+        "400"
+      ]
+    },
+    {
+      "family": "Nanum Myeongjo",
+      "weights": [
+        "700"
+      ]
+    }
+  ],
+  "exportSettings": {
+    "defaultScale": 2,
+    "formats": [
+      "png",
+      "jpg"
+    ],
+    "quality": 0.92
+  }
+}

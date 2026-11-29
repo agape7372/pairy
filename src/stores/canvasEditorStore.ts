@@ -80,6 +80,8 @@ interface CanvasEditorState extends HistoryState, LayerSliceState {
   selectedSlotId: string | null
   selectedTextId: string | null
   selectedStickerId: string | null // Sprint 31
+  /** selectSlot · selectText 를 부를 때마다 +1(같은 것을 다시 눌러도 패널이 그 탭으로 돌아오게) */
+  selectionNonce: number
   zoom: number
 
   // 저장 상태
@@ -352,6 +354,7 @@ const initialState: CanvasEditorState = {
   selectedSlotId: null,
   selectedTextId: null,
   selectedStickerId: null, // Sprint 31
+  selectionNonce: 0,
   zoom: 1,
 
   isDirty: false,
@@ -988,8 +991,8 @@ export const useCanvasEditorStore = create<CanvasEditorState & CanvasEditorActio
         },
 
         // UI 상태
-        selectSlot: (slotId) => set({ selectedSlotId: slotId, selectedTextId: null, selectedStickerId: null }),
-        selectText: (textId) => set({ selectedTextId: textId, selectedSlotId: null, selectedStickerId: null }),
+        selectSlot: (slotId) => set((state) => ({ selectedSlotId: slotId, selectedTextId: null, selectedStickerId: null, selectionNonce: state.selectionNonce + 1 })),
+        selectText: (textId) => set((state) => ({ selectedTextId: textId, selectedSlotId: null, selectedStickerId: null, selectionNonce: state.selectionNonce + 1 })),
         setZoom: (zoom) => set({ zoom: Math.max(0.25, Math.min(2, zoom)) }),
 
         // 이미지 삭제

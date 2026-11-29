@@ -5,10 +5,11 @@
  * 변경 이유: TemplateRenderer.tsx에서 분리하여 단일 책임 원칙 준수
  */
 
-import { useRef, useEffect, useCallback, memo } from 'react'
+import { useRef, useEffect, useCallback, useState, memo } from 'react'
 import { Group, Image, Rect, Transformer } from 'react-konva'
 import type Konva from 'konva'
-import { useImage, useMaskedImage } from '@/hooks/useKonvaImage'
+import { CANVAS_THEME, transformerSizing } from './canvasTheme'
+import { useImage, useMaskedImage, nudgeSlotPosition } from '@/hooks/useKonvaImage'
 import { resolveColor, drawShapeMask } from '@/lib/utils/canvasUtils'
 import type { ImageSlot, ColorData, SlotImageTransform } from '@/types/template'
 import { DEFAULT_SLOT_TRANSFORM } from '@/types/template'
@@ -22,6 +23,8 @@ interface ImageSlotRendererProps {
   slotTransform?: SlotImageTransform
   onTransformChange?: (slotId: string, transform: Partial<SlotImageTransform>) => void
   editable?: boolean
+  /** 변형 핸들 크기(캔버스 단위) */
+  handleSize?: number
 }
 
 export const ImageSlotRenderer = memo(function ImageSlotRenderer({
@@ -33,6 +36,7 @@ export const ImageSlotRenderer = memo(function ImageSlotRenderer({
   slotTransform,
   onTransformChange,
   editable = true,
+  handleSize,
 }: ImageSlotRendererProps) {
   const [placeholderImage] = useImage(slot.placeholder)
   const { transform, mask, border, shadow, imageFit = 'cover', imagePosition } = slot
@@ -41,11 +45,14 @@ export const ImageSlotRenderer = memo(function ImageSlotRenderer({
 
   // 슬롯 변환값 적용 (드래그로 조정된 위치)
   const currentTransform = slotTransform || DEFAULT_SLOT_TRANSFORM
-  const effectivePositionX = (imagePosition?.x ?? 0) + currentTransform.x
-  const effectivePositionY = (imagePosition?.y ?? 0) + currentTransform.y
+  // 끄는 동안의 자리(저장 전) — 칸 안 그림을 손가락 따라 다시 그린다
+  const [dragPos, setDragPos] = useState<{ x: number; y: number } | null>(null)
+  const dragPosRef = useRef<{ x: number; y: number } | null>(null)
+  const effectivePositionX = (imagePosition?.x ?? 0) + (dragPos?.x ?? currentTransform.x)
+  const effectivePositionY = (imagePosition?.y ?? 0) + (dragPos?.y ?? currentTransform.y)
 
   // GlobalCompositeOperation을 사용한 마스킹 (Sprint 29: 필터 추가)
-  const [maskedCanvas, isProcessing] = useMaskedImage(
+  const [maskedCanvas, isProcessing, panRange] = useMaskedImage(
     imageSrc,
     mask,
     transform.width,
@@ -66,31 +73,36 @@ export const ImageSlotRenderer = memo(function ImageSlotRenderer({
     }
   }, [isSelected, editable, maskedCanvas])
 
-  // 드래그 종료 핸들러
+  // 끈 거리(칸 좌표 px) → 저장값. 노드는 매번 제자리로 돌리고 그림은 칸 안에서 다시 그린다(빈 곳 없이 1:1).
+  const dragTarget = useCallback(
+    (node: Konva.Node) => ({
+      x: nudgeSlotPosition(currentTransform.x, node.x(), panRange?.x ?? 0, currentTransform.flipX),
+      y: nudgeSlotPosition(currentTransform.y, node.y(), panRange?.y ?? 0, currentTransform.flipY),
+    }),
+    [currentTransform.x, currentTransform.y, currentTransform.flipX, currentTransform.flipY, panRange]
+  )
+
+  const handleDragMove = useCallback(
+    (e: Konva.KonvaEventObject<DragEvent>) => {
+      dragPosRef.current = dragTarget(e.target)
+      setDragPos(dragPosRef.current)
+      // Konva 는 끌기 시작점 기준 누적 거리로 위치를 다시 매기므로, 0 으로 돌려도 다음 움직임에 누적값이 온다
+      e.target.position({ x: 0, y: 0 })
+    },
+    [dragTarget]
+  )
+
   const handleDragEnd = useCallback(
     (e: Konva.KonvaEventObject<DragEvent>) => {
+      // 끌기 중엔 노드를 0 으로 돌려 두므로 마지막으로 잰 자리를 쓴다
+      const next = dragPosRef.current ?? dragTarget(e.target)
+      dragPosRef.current = null
+      e.target.position({ x: 0, y: 0 })
+      setDragPos(null)
       if (!onTransformChange || !editable) return
-
-      const node = e.target
-      // Division by zero 방지
-      const halfWidth = transform.width / 2
-      const halfHeight = transform.height / 2
-      if (halfWidth === 0 || halfHeight === 0) {
-        node.position({ x: 0, y: 0 })
-        return
-      }
-
-      // 슬롯 내에서의 상대적 이동을 -1~1 범위로 변환
-      const deltaX = node.x() / halfWidth
-      const deltaY = node.y() / halfHeight
-      onTransformChange(slot.id, {
-        x: Math.max(-1, Math.min(1, currentTransform.x + deltaX)),
-        y: Math.max(-1, Math.min(1, currentTransform.y + deltaY)),
-      })
-      // 노드 위치 리셋 (실제 위치는 useMaskedImage에서 처리)
-      node.position({ x: 0, y: 0 })
+      onTransformChange(slot.id, next)
     },
-    [onTransformChange, editable, slot.id, transform.width, transform.height, currentTransform.x, currentTransform.y]
+    [dragTarget, onTransformChange, editable, slot.id]
   )
 
   // Transform 종료 핸들러 (스케일/회전)
@@ -155,6 +167,7 @@ export const ImageSlotRenderer = memo(function ImageSlotRenderer({
   return (
     <>
       <Group
+        id={`slot:${slot.id}`}
         x={transform.x}
         y={transform.y}
         width={transform.width}
@@ -177,6 +190,7 @@ export const ImageSlotRenderer = memo(function ImageSlotRenderer({
             width={transform.width}
             height={transform.height}
             draggable={editable && isSelected && !!imageSrc}
+            onDragMove={handleDragMove}
             onDragEnd={handleDragEnd}
             onTransformEnd={handleTransformEnd}
             // Sprint 29: 반전 및 투명도
@@ -201,7 +215,7 @@ export const ImageSlotRenderer = memo(function ImageSlotRenderer({
               <Rect
                 width={transform.width}
                 height={transform.height}
-                fill="#E5E7EB"
+                fill={CANVAS_THEME.emptySlot}
               />
             )}
           </>
@@ -212,7 +226,7 @@ export const ImageSlotRenderer = memo(function ImageSlotRenderer({
           <Rect
             width={transform.width}
             height={transform.height}
-            fill="#F3F4F6"
+            fill={CANVAS_THEME.loadingSlot}
           />
         )}
 
@@ -235,7 +249,7 @@ export const ImageSlotRenderer = memo(function ImageSlotRenderer({
             y={-2}
             width={transform.width + 4}
             height={transform.height + 4}
-            stroke="#3B82F6"
+            stroke={CANVAS_THEME.selectStroke}
             strokeWidth={3}
             dash={[8, 4]}
             cornerRadius={mask?.type === 'shape' && mask.shape === 'roundedRect' ? (mask.cornerRadius || 0) + 2 : 4}
@@ -257,12 +271,10 @@ export const ImageSlotRenderer = memo(function ImageSlotRenderer({
           }}
           rotateEnabled={true}
           enabledAnchors={['top-left', 'top-right', 'bottom-left', 'bottom-right']}
-          anchorSize={12}
-          anchorCornerRadius={2}
-          borderStroke="#3B82F6"
-          borderStrokeWidth={2}
-          anchorFill="#FFFFFF"
-          anchorStroke="#3B82F6"
+          {...transformerSizing(handleSize)}
+          borderStroke={CANVAS_THEME.selectStroke}
+          anchorFill={CANVAS_THEME.handleFill}
+          anchorStroke={CANVAS_THEME.handleStroke}
         />
       )}
     </>

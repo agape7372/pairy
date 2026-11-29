@@ -18,8 +18,9 @@
  * - 접근성 (ARIA)
  */
 
-import React, { memo, useCallback, useMemo } from 'react'
+import React, { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
+import { fadeIn } from '@/lib/motion'
 import {
   Type,
   AlignLeft,
@@ -39,11 +40,12 @@ import {
   Waves,
 } from 'lucide-react'
 import { cn } from '@/lib/utils/cn'
+import { resolveColor } from '@/lib/utils/canvasUtils'
 import { FontSelector } from './FontSelector'
 import { GradientPicker } from './GradientPicker'
 import { StylePresetPicker } from './StylePresetPicker'
 import { CurvePicker } from './CurvePicker'
-import type { TextStyle, TextEffects, TextField, TextGradient, TextCurve } from '@/types/template'
+import type { TextStyle, TextEffects, TextField, TextGradient, TextCurve, ColorData } from '@/types/template'
 import type { FontWeightNumeric } from '@/types/font'
 
 // ============================================
@@ -66,6 +68,8 @@ interface TextStylePanelProps {
   onUpdateCurve?: (curve: TextCurve | undefined) => void
   /** 현재 텍스트 값 (미리보기용) */
   currentText?: string
+  /** 틀 색(글 색이 `textColor` 같은 틀 색 이름이면 이 값으로 풀어 보인다) */
+  colors?: ColorData
   /** 클래스명 */
   className?: string
 }
@@ -95,17 +99,17 @@ function ButtonGroup<T extends string>({
   const iconSize = size === 'sm' ? 'w-3.5 h-3.5' : 'w-4 h-4'
 
   return (
-    <div className="flex bg-gray-100 dark:bg-gray-800 rounded-lg p-0.5">
+    <div className="flex bg-paper-sunk rounded-lg p-0.5">
       {options.map((option) => (
         <button
           key={option.value}
           type="button"
           className={cn(
-            'flex items-center justify-center rounded-md transition-all',
+            'flex items-center justify-center rounded-md transition-colors',
             sizeClasses,
             value === option.value
-              ? 'bg-white dark:bg-gray-700 text-pink-600 shadow-sm'
-              : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
+              ? 'bg-card text-ink shadow-sm'
+              : 'text-ink-soft hover:text-ink '
           )}
           onClick={() => onChange(option.value)}
           title={option.label}
@@ -162,8 +166,8 @@ const NumberInput = memo(function NumberInput({
           type="button"
           className={cn(
             'p-1 rounded transition-colors flex-shrink-0',
-            'hover:bg-gray-200 dark:hover:bg-gray-700',
-            'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300',
+            'hover:bg-line ',
+            'text-ink-faint hover:text-ink-soft ',
             value <= min && 'opacity-30 cursor-not-allowed'
           )}
           onClick={handleDecrement}
@@ -175,7 +179,8 @@ const NumberInput = memo(function NumberInput({
         <div className="relative flex-shrink-0">
           <input
             type="number"
-            value={step < 1 ? value.toFixed(1) : value}
+            aria-label={label}
+            value={step < 1 ? Number(value.toFixed(2)) : value}
             onChange={(e) => {
               const parsed = parseFloat(e.target.value)
               if (!isNaN(parsed)) {
@@ -187,14 +192,15 @@ const NumberInput = memo(function NumberInput({
             step={step}
             title={label}
             className={cn(
-              'w-12 py-0.5 text-center text-xs',
-              'bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700',
-              'rounded focus:outline-none focus:ring-1 focus:ring-pink-400',
-              unit ? 'pl-1 pr-4' : 'px-1'
+              'w-16 py-0.5 text-center text-xs tabular-nums',
+              'bg-card border border-line ',
+              'rounded focus:outline-none focus:ring-1 focus:ring-outline',
+              '[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none',
+              unit ? 'pl-1 pr-5' : 'px-1'
             )}
           />
           {unit && (
-            <span className="absolute right-1 top-1/2 -translate-y-1/2 text-[9px] text-gray-400 pointer-events-none">
+            <span className="absolute right-1 top-1/2 -translate-y-1/2 text-[9px] text-ink-faint pointer-events-none">
               {unit}
             </span>
           )}
@@ -203,8 +209,8 @@ const NumberInput = memo(function NumberInput({
           type="button"
           className={cn(
             'p-1 rounded transition-colors flex-shrink-0',
-            'hover:bg-gray-200 dark:hover:bg-gray-700',
-            'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300',
+            'hover:bg-line ',
+            'text-ink-faint hover:text-ink-soft ',
             value >= max && 'opacity-30 cursor-not-allowed'
           )}
           onClick={handleIncrement}
@@ -219,14 +225,14 @@ const NumberInput = memo(function NumberInput({
 
   return (
     <div className="space-y-1">
-      <label className="text-xs text-gray-500">{label}</label>
+      <label className="text-xs text-ink-soft">{label}</label>
       <div className="flex items-center gap-1">
         <button
           type="button"
           className={cn(
             'p-1.5 rounded-lg transition-colors',
-            'bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700',
-            'text-gray-600 dark:text-gray-400'
+            'bg-paper-sunk hover:bg-line ',
+            'text-ink-soft '
           )}
           onClick={handleDecrement}
           disabled={value <= min}
@@ -236,6 +242,7 @@ const NumberInput = memo(function NumberInput({
         </button>
         <input
           type="number"
+          aria-label={label}
           value={value}
           onChange={(e) => {
             const parsed = parseFloat(e.target.value)
@@ -248,17 +255,17 @@ const NumberInput = memo(function NumberInput({
           step={step}
           className={cn(
             'w-16 px-2 py-1.5 text-center text-sm',
-            'bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700',
-            'rounded-lg focus:outline-none focus:ring-2 focus:ring-pink-400'
+            'bg-card border border-line ',
+            'rounded-lg focus:outline-none focus:ring-2 focus:ring-outline'
           )}
         />
-        {unit && <span className="text-xs text-gray-400">{unit}</span>}
+        {unit && <span className="text-xs text-ink-faint">{unit}</span>}
         <button
           type="button"
           className={cn(
             'p-1.5 rounded-lg transition-colors',
-            'bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700',
-            'text-gray-600 dark:text-gray-400'
+            'bg-paper-sunk hover:bg-line ',
+            'text-ink-soft '
           )}
           onClick={handleIncrement}
           disabled={value >= max}
@@ -292,7 +299,7 @@ const Section = memo(function Section({
   return (
     <div className={cn('space-y-3', className)}>
       <div className="flex items-center justify-between">
-        <h4 className="text-xs font-medium text-gray-600 dark:text-gray-400 flex items-center gap-1.5">
+        <h4 className="text-xs font-medium text-ink-soft flex items-center gap-1.5">
           {icon}
           {title}
         </h4>
@@ -314,9 +321,19 @@ export const TextStylePanel = memo(function TextStylePanel({
   onUpdateAutoFit,
   onUpdateCurve,
   currentText,
+  colors,
   className,
 }: TextStylePanelProps) {
   const { style, autoFit, curve } = textField
+
+  // 글 색: 틀 색 이름(`textColor` 등)은 실제 값으로 풀어 보이고, 칸에는 고치는 중인 글을 따로 둔다
+  const shownColor = colors
+    ? resolveColor(style.color, colors)
+    : typeof style.color === 'string' ? style.color : '#000000'
+  const [colorDraft, setColorDraft] = useState(shownColor.toUpperCase())
+  useEffect(() => {
+    setColorDraft(shownColor.toUpperCase())
+  }, [shownColor])
 
   // ============================================
   // 정렬 옵션
@@ -492,10 +509,10 @@ export const TextStylePanel = memo(function TextStylePanel({
 
   const autoFitModeOptions: ButtonGroupOption<AutoFitConfig['mode'] | 'none'>[] = useMemo(
     () => [
-      { value: 'none', icon: <span className="text-[10px] font-medium">OFF</span>, label: '자동 맞춤 끄기' },
-      { value: 'shrink', icon: <span className="text-[10px] font-medium">축소</span>, label: '텍스트가 넘치면 축소' },
-      { value: 'grow', icon: <span className="text-[10px] font-medium">확대</span>, label: '공간이 남으면 확대' },
-      { value: 'fit-box', icon: <span className="text-[10px] font-medium">맞춤</span>, label: '박스에 최적화' },
+      { value: 'none', icon: <span className="text-[10px] font-medium">끄기</span>, label: '자동 맞춤 끄기' },
+      { value: 'shrink', icon: <span className="text-[10px] font-medium">축소</span>, label: '넘치면 줄이기' },
+      { value: 'grow', icon: <span className="text-[10px] font-medium">확대</span>, label: '남으면 키우기' },
+      { value: 'fit-box', icon: <span className="text-[10px] font-medium">맞춤</span>, label: '칸에 맞추기' },
     ],
     []
   )
@@ -525,21 +542,21 @@ export const TextStylePanel = memo(function TextStylePanel({
   return (
     <motion.div
       className={cn(
-        'space-y-5 p-4 bg-gradient-to-b from-pink-50/50 to-white',
-        'dark:from-gray-800/50 dark:to-gray-900',
-        'rounded-xl border border-pink-100 dark:border-gray-700',
+        'space-y-5 p-4 bg-paper',
+        ' ',
+        'rounded-xl border border-line ',
         'overflow-hidden',
         className
       )}
-      initial={{ opacity: 0, y: -10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.2 }}
+      variants={fadeIn}
+      initial="hidden"
+      animate="show"
     >
       {/* 헤더 */}
       <div className="flex items-center gap-2">
-        <Type className="w-4 h-4 text-pink-500" />
-        <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-200">
-          텍스트 스타일
+        <Type className="w-4 h-4 text-ink-soft" />
+        <h3 className="text-sm font-semibold text-ink ">
+          글 꾸미기
         </h3>
       </div>
 
@@ -552,17 +569,17 @@ export const TextStylePanel = memo(function TextStylePanel({
 
       {/* 폰트 선택 */}
       <Section
-        title="폰트"
+        title="글꼴"
         icon={<LetterText className="w-3.5 h-3.5" />}
         titleExtra={
           <div className="flex items-center gap-0.5">
             <button
               type="button"
               className={cn(
-                'p-1 rounded transition-all',
+                'p-1 rounded transition-colors',
                 style.textDecoration === 'underline'
-                  ? 'bg-pink-500 text-white'
-                  : 'text-gray-400 hover:text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700'
+                  ? 'bg-sticker-pink text-on-sticker'
+                  : 'text-ink-faint hover:text-ink-soft hover:bg-paper-sunk '
               )}
               onClick={() => handleDecorationToggle('underline')}
               title="밑줄"
@@ -572,10 +589,10 @@ export const TextStylePanel = memo(function TextStylePanel({
             <button
               type="button"
               className={cn(
-                'p-1 rounded transition-all',
+                'p-1 rounded transition-colors',
                 style.textDecoration === 'line-through'
-                  ? 'bg-pink-500 text-white'
-                  : 'text-gray-400 hover:text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700'
+                  ? 'bg-sticker-pink text-on-sticker'
+                  : 'text-ink-faint hover:text-ink-soft hover:bg-paper-sunk '
               )}
               onClick={() => handleDecorationToggle('line-through')}
               title="취소선"
@@ -594,12 +611,12 @@ export const TextStylePanel = memo(function TextStylePanel({
         />
       </Section>
 
-      {/* 크기 & 간격 - 그리드 레이아웃 */}
-      <Section title="크기 & 간격" icon={<MoveVertical className="w-3.5 h-3.5" />}>
+      {/* 크기 · 간격 */}
+      <Section title="크기 · 간격" icon={<MoveVertical className="w-3.5 h-3.5" />}>
         <div className="grid grid-cols-2 gap-x-3 gap-y-2">
           {/* 크기 */}
           <div className="flex items-center justify-between">
-            <span className="text-[10px] text-gray-400">크기</span>
+            <span className="text-[10px] text-ink-faint">크기</span>
             <NumberInput
               label="크기"
               value={style.fontSize}
@@ -613,7 +630,7 @@ export const TextStylePanel = memo(function TextStylePanel({
           </div>
           {/* 행간 */}
           <div className="flex items-center justify-between">
-            <span className="text-[10px] text-gray-400">행간</span>
+            <span className="text-[10px] text-ink-faint">행간</span>
             <NumberInput
               label="행간"
               value={style.lineHeight || 1.2}
@@ -626,7 +643,7 @@ export const TextStylePanel = memo(function TextStylePanel({
           </div>
           {/* 자간 */}
           <div className="flex items-center justify-between">
-            <span className="text-[10px] text-gray-400">자간</span>
+            <span className="text-[10px] text-ink-faint">자간</span>
             <NumberInput
               label="자간"
               value={style.letterSpacing || 0}
@@ -646,7 +663,7 @@ export const TextStylePanel = memo(function TextStylePanel({
         <Section title="자동 맞춤" icon={<Scaling className="w-3.5 h-3.5" />}>
           {/* 모드 선택 */}
           <div className="space-y-2">
-            <span className="text-xs text-gray-500">모드</span>
+            <span className="text-xs text-ink-soft">모드</span>
             <ButtonGroup
               value={autoFit?.mode || 'none'}
               options={autoFitModeOptions}
@@ -659,10 +676,9 @@ export const TextStylePanel = memo(function TextStylePanel({
           {autoFit && autoFit.mode !== 'none' && (
             <motion.div
               className="space-y-3 pt-2"
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.2 }}
+              variants={fadeIn}
+              initial="hidden"
+              animate="show"
             >
               {/* 최소/최대 크기 */}
               <div className="grid grid-cols-2 gap-3">
@@ -692,7 +708,7 @@ export const TextStylePanel = memo(function TextStylePanel({
 
               {/* 줄바꿈 모드 */}
               <div className="space-y-2">
-                <span className="text-xs text-gray-500">줄바꿈</span>
+                <span className="text-xs text-ink-soft">줄바꿈</span>
                 <ButtonGroup
                   value={autoFit.wordBreak ?? 'normal'}
                   options={wordBreakOptions}
@@ -701,12 +717,6 @@ export const TextStylePanel = memo(function TextStylePanel({
                 />
               </div>
 
-              {/* 현재 적용 상태 표시 */}
-              <div className="text-[10px] text-gray-400 bg-gray-50 dark:bg-gray-800 rounded-lg p-2">
-                💡 {autoFit.mode === 'shrink' && '텍스트가 박스를 넘으면 자동으로 축소됩니다'}
-                {autoFit.mode === 'grow' && '박스에 공간이 남으면 자동으로 확대됩니다'}
-                {autoFit.mode === 'fit-box' && '텍스트 크기가 박스에 최적화됩니다'}
-              </div>
             </motion.div>
           )}
         </Section>
@@ -728,33 +738,41 @@ export const TextStylePanel = memo(function TextStylePanel({
         />
       </div>
 
-      {/* 색상 & 그라디언트 */}
-      <Section title="색상" icon={<Palette className="w-3.5 h-3.5" />}>
-        {/* 단색 (그라디언트 비활성화 시만 표시) */}
+      {/* 색 · 그라데이션 */}
+      <Section title="색" icon={<Palette className="w-3.5 h-3.5" />}>
+        {/* 단색 (그라데이션이 꺼졌을 때만) */}
         {!style.gradient && (
           <div className="flex items-center gap-3 mb-3">
             <input
               type="color"
-              value={typeof style.color === 'string' ? style.color : '#000000'}
-              onChange={(e) => handleColorChange(e.target.value)}
-              className="w-10 h-10 rounded-lg border border-gray-200 dark:border-gray-700 cursor-pointer"
-              title="텍스트 색상"
+              value={/^#[0-9A-Fa-f]{6}$/.test(shownColor) ? shownColor : '#000000'}
+              onChange={(e) => handleColorChange(e.target.value.toUpperCase())}
+              className="w-10 h-10 rounded-lg border border-line cursor-pointer"
+              title="글 색"
+              aria-label="글 색"
             />
             <input
               type="text"
-              value={typeof style.color === 'string' ? style.color : ''}
-              onChange={(e) => handleColorChange(e.target.value)}
+              value={colorDraft}
+              onChange={(e) => {
+                const hex = e.target.value.toUpperCase()
+                setColorDraft(hex)
+                if (/^#[0-9A-F]{6}$/.test(hex)) handleColorChange(hex)
+              }}
+              onBlur={() => setColorDraft(shownColor.toUpperCase())}
+              maxLength={7}
               placeholder="#000000"
+              aria-label="글 색 코드"
               className={cn(
-                'flex-1 px-3 py-2 text-sm',
-                'bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700',
-                'rounded-lg focus:outline-none focus:ring-2 focus:ring-pink-400'
+                'min-w-0 flex-1 px-3 py-2 font-mono text-sm uppercase tabular-nums',
+                'bg-card border border-line ',
+                'rounded-lg focus:outline-none focus:ring-2 focus:ring-outline'
               )}
             />
           </div>
         )}
 
-        {/* 그라디언트 피커 */}
+        {/* 그라데이션 고르개 */}
         <GradientPicker
           value={style.gradient}
           onChange={handleGradientChange}
@@ -763,7 +781,7 @@ export const TextStylePanel = memo(function TextStylePanel({
 
       {/* 곡선/아치 텍스트 */}
       {onUpdateCurve && (
-        <Section title="곡선 텍스트" icon={<Waves className="w-3.5 h-3.5" />}>
+        <Section title="휘어진 글" icon={<Waves className="w-3.5 h-3.5" />}>
           <CurvePicker
             value={curve}
             onChange={handleCurveChange}

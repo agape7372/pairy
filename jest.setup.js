@@ -37,6 +37,9 @@ if (isJsdom) HTMLCanvasElement.prototype.getContext = jest.fn(() => ({
   globalCompositeOperation: 'source-over',
 }))
 
+// jsdom 은 scrollIntoView 를 구현하지 않는다(지연 호출이 시험 도중 터지면 그 시험이 깨진다)
+if (isJsdom) Element.prototype.scrollIntoView = jest.fn()
+
 // ResizeObserver mock
 global.ResizeObserver = jest.fn().mockImplementation(() => ({
   observe: jest.fn(),

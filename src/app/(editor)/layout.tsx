@@ -6,7 +6,7 @@ export default function EditorLayout({
   children: React.ReactNode
 }) {
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="min-h-screen flex flex-col bg-paper text-ink">
       {children}
     </div>
   )

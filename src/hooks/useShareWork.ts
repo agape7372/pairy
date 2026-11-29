@@ -220,7 +220,7 @@ export function useShareWork(): UseShareWorkReturn {
       } while (attempts < maxAttempts)
 
       if (attempts >= maxAttempts) {
-        throw new Error('공유 링크 생성에 실패했습니다. 다시 시도해주세요.')
+        throw new Error('공유 링크를 만들지 못했어요. 다시 시도해 주세요')
       }
 
       // 공유 정보 업데이트
@@ -246,7 +246,7 @@ export function useShareWork(): UseShareWorkReturn {
         publishedAt: now,
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : '공유 링크 생성에 실패했습니다.'
+      const message = '공유 링크를 만들지 못했어요. 다시 시도해 주세요'
       setError(message)
       console.error('[useShareWork] generateShareLink error:', err)
       return null
@@ -291,7 +291,7 @@ export function useShareWork(): UseShareWorkReturn {
       if (updateError) throw new Error(updateError.message)
       return true
     } catch (err) {
-      const message = err instanceof Error ? err.message : '공유 상태 변경에 실패했습니다.'
+      const message = '공유 상태를 바꾸지 못했어요'
       setError(message)
       console.error('[useShareWork] updateShareStatus error:', err)
       return false
@@ -336,7 +336,7 @@ export function useShareWork(): UseShareWorkReturn {
       if (updateError) throw new Error(updateError.message)
       return true
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'OG 이미지 설정에 실패했습니다.'
+      const message = '대표 그림을 정하지 못했어요'
       setError(message)
       console.error('[useShareWork] setOgImage error:', err)
       return false
@@ -354,33 +354,8 @@ export function useShareWork(): UseShareWorkReturn {
 
     try {
       if (IS_DEMO_MODE) {
-        // 데모 모드: 전체 스토리지에서 검색
-        const storage = loadDemoStorage()
-        const entry = Object.entries(storage).find(
-          ([, data]) => data.share_id === shareId
-        )
-
-        if (!entry) return null
-
-        // 데모용 가짜 Work 데이터 반환
-        const [workId, shareData] = entry
-        return {
-          id: workId,
-          user_id: 'demo-user',
-          template_id: 'demo-template',
-          title: '데모 작품',
-          thumbnail_url: null,
-          editor_data: {},
-          is_complete: true,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-          share_id: shareData.share_id || null,
-          share_status: (shareData.share_status as ShareStatus) || 'private',
-          og_image_url: shareData.og_image_url || null,
-          view_count: shareData.view_count || 0,
-          published_at: shareData.published_at || null,
-          character_ids: [],
-        } as Work
+        // 이 브라우저엔 공유 상태만 있고 작품 본문이 없다 — 지어낸 작품을 보이지 않는다.
+        return null
       }
 
       const supabase = createClient()
@@ -401,7 +376,7 @@ export function useShareWork(): UseShareWorkReturn {
 
       return data as Work
     } catch (err) {
-      const message = err instanceof Error ? err.message : '작품을 불러오지 못했습니다.'
+      const message = '작품을 불러오지 못했어요'
       setError(message)
       console.error('[useShareWork] getSharedWork error:', err)
       return null
@@ -490,7 +465,7 @@ export function useShareWork(): UseShareWorkReturn {
         publishedAt: data.published_at,
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : '공유 정보를 불러오지 못했습니다.'
+      const message = '공유 정보를 불러오지 못했어요'
       setError(message)
       console.error('[useShareWork] getShareInfo error:', err)
       return null
@@ -532,7 +507,7 @@ export function useShareWork(): UseShareWorkReturn {
       if (updateError) throw new Error(updateError.message)
       return true
     } catch (err) {
-      const message = err instanceof Error ? err.message : '공유 해제에 실패했습니다.'
+      const message = '공유를 끄지 못했어요'
       setError(message)
       console.error('[useShareWork] revokeShare error:', err)
       return false

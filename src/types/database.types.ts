@@ -41,6 +41,16 @@ export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'canceled'
 
 export type PayoutStatus = 'pending' | 'processing' | 'completed' | 'rejected'
 
+/** request_payout RPC가 브라우저에 반환하는 계좌 PII 제외 영수증 */
+export interface PayoutRequestReceipt {
+  id: string
+  request_id: string
+  amount: number
+  status: PayoutStatus
+  processed_at: string | null
+  created_at: string
+}
+
 export interface Database {
   public: {
     Tables: {
@@ -57,6 +67,8 @@ export interface Database {
           grant_days: number
           /** 결제 대상 틀 (null = 구독 결제, M4) */
           template_id: string | null
+          /** 구독 부여 멱등 앵커 (20260719000000) */
+          granted_at: string | null
           created_at: string
           updated_at: string
         }
@@ -70,6 +82,7 @@ export interface Database {
           status?: PaymentStatus
           grant_days?: number
           template_id?: string | null
+          granted_at?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -83,6 +96,7 @@ export interface Database {
           status?: PaymentStatus
           grant_days?: number
           template_id?: string | null
+          granted_at?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -92,6 +106,8 @@ export interface Database {
       payout_requests: {
         Row: {
           id: string
+          /** 사용자별 멱등 요청 키 (20260728000000, C-4) */
+          request_id: string
           user_id: string
           amount: number
           bank_name: string
@@ -103,6 +119,7 @@ export interface Database {
         }
         Insert: {
           id?: string
+          request_id?: string
           user_id: string
           amount: number
           bank_name: string
@@ -114,6 +131,7 @@ export interface Database {
         }
         Update: {
           id?: string
+          request_id?: string
           user_id?: string
           amount?: number
           bank_name?: string
@@ -241,62 +259,6 @@ export interface Database {
             foreignKeyName: 'characters_user_id_fkey'
             columns: ['user_id']
             referencedRelation: 'profiles'
-            referencedColumns: ['id']
-          }
-        ]
-      }
-      /** 캐릭터 관계 테이블 */
-      character_relationships: {
-        Row: {
-          id: string
-          user_id: string
-          /** 관계의 주체 캐릭터 */
-          character_a_id: string
-          /** 관계의 대상 캐릭터 */
-          character_b_id: string
-          /** 관계 유형 */
-          relation_type: CharacterRelationType
-          /** 커스텀 관계 라벨 (예: "소꿉친구", "전 연인") */
-          relation_label: string | null
-          /** 관계 설명 */
-          description: string | null
-          /** 양방향 관계 여부 */
-          is_mutual: boolean
-          created_at: string
-        }
-        Insert: {
-          id?: string
-          user_id: string
-          character_a_id: string
-          character_b_id: string
-          relation_type: CharacterRelationType
-          relation_label?: string | null
-          description?: string | null
-          is_mutual?: boolean
-          created_at?: string
-        }
-        Update: {
-          id?: string
-          user_id?: string
-          character_a_id?: string
-          character_b_id?: string
-          relation_type?: CharacterRelationType
-          relation_label?: string | null
-          description?: string | null
-          is_mutual?: boolean
-          created_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: 'character_relationships_character_a_fkey'
-            columns: ['character_a_id']
-            referencedRelation: 'characters'
-            referencedColumns: ['id']
-          },
-          {
-            foreignKeyName: 'character_relationships_character_b_fkey'
-            columns: ['character_b_id']
-            referencedRelation: 'characters'
             referencedColumns: ['id']
           }
         ]
@@ -544,7 +506,10 @@ export interface Database {
         Row: {
           id: string
           user_id: string
-          template_id: string
+          /** DB 틀 (내장 틀 작품이면 null) */
+          template_id: string | null
+          /** 내장 틀 id (src/lib/templates/catalog.ts, 20260729000002) */
+          builtin_template: string | null
           title: string
           editor_data: Json
           thumbnail_url: string | null
@@ -570,7 +535,8 @@ export interface Database {
         Insert: {
           id?: string
           user_id: string
-          template_id: string
+          template_id?: string | null
+          builtin_template?: string | null
           title: string
           editor_data: Json
           thumbnail_url?: string | null
@@ -587,7 +553,8 @@ export interface Database {
         Update: {
           id?: string
           user_id?: string
-          template_id?: string
+          template_id?: string | null
+          builtin_template?: string | null
           title?: string
           editor_data?: Json
           thumbnail_url?: string | null
@@ -626,6 +593,8 @@ export interface Database {
           participants: Json
           max_participants: number
           status: 'waiting' | 'active' | 'completed' | 'expired'
+          /** 협업 채널 capability 키, 참가자 변경 시 회전 (20260728000001) */
+          realtime_key: string
           created_at: string
           expires_at: string
           completed_at: string | null
@@ -639,6 +608,7 @@ export interface Database {
           participants?: Json
           max_participants?: number
           status?: 'waiting' | 'active' | 'completed' | 'expired'
+          realtime_key?: string
           created_at?: string
           expires_at?: string
           completed_at?: string | null
@@ -652,6 +622,7 @@ export interface Database {
           participants?: Json
           max_participants?: number
           status?: 'waiting' | 'active' | 'completed' | 'expired'
+          realtime_key?: string
           created_at?: string
           expires_at?: string
           completed_at?: string | null
@@ -878,6 +849,17 @@ export interface Database {
         Args: { p_payment_id: string; p_payment_key: string }
         Returns: string
       }
+      /** 정산 신청 — 서버 잔액·최소금액 검증 및 사용자별 직렬화 (20260728000000, C-4) */
+      request_payout: {
+        Args: {
+          p_request_id: string
+          p_amount: number
+          p_bank_name: string
+          p_account_number: string
+          p_account_holder: string
+        }
+        Returns: PayoutRequestReceipt
+      }
       /** 초대코드로 활성 세션 1건 조회 (SECURITY DEFINER — 20260706000000, H-1) */
       get_collab_session_by_invite: {
         Args: { p_invite_code: string }
@@ -892,6 +874,31 @@ export interface Database {
       leave_collab_session: {
         Args: { p_session_id: string }
         Returns: undefined
+      }
+      /** 협업 발행 — 세션 키·멤버십 검증 뒤 realtime.send (SECURITY DEFINER — 20260728000001) */
+      broadcast_collab_message: {
+        Args: {
+          p_session_id: string
+          p_realtime_key: string
+          p_event: 'yjs-update' | 'awareness-update' | 'request-state' | 'state-response'
+          p_payload: Json
+        }
+        Returns: undefined
+      }
+      /** 협업 채널 구독 허가 판정 (SECURITY DEFINER — 20260728000003) */
+      can_subscribe_collab_topic: {
+        Args: { p_topic: string }
+        Returns: boolean
+      }
+      /** 예약 위스퍼 발송, 보낸 수 반환 (20250107) */
+      send_scheduled_whispers: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      /** 미확인 위스퍼 수 (20250107) */
+      get_unread_whisper_count: {
+        Args: { user_id: string }
+        Returns: number
       }
     }
     Enums: {
@@ -934,10 +941,6 @@ export type CommentWithUser = Comment & {
 export type Character = Database['public']['Tables']['characters']['Row']
 export type CharacterInsert = Database['public']['Tables']['characters']['Insert']
 export type CharacterUpdate = Database['public']['Tables']['characters']['Update']
-
-/** 캐릭터 관계 타입 */
-export type CharacterRelationship = Database['public']['Tables']['character_relationships']['Row']
-export type CharacterRelationshipInsert = Database['public']['Tables']['character_relationships']['Insert']
 
 /**
  * 캐릭터 메타데이터 인터페이스

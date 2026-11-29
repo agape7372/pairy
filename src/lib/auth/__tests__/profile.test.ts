@@ -8,6 +8,7 @@ import {
   sanitizeBio,
   extractProfileFromUser,
 } from '../profile'
+import type { User } from '@supabase/supabase-js'
 
 describe('sanitizeUsername', () => {
   it('영문 소문자, 숫자, 언더스코어만 허용해야 함', () => {
@@ -116,7 +117,7 @@ describe('extractProfileFromUser', () => {
       },
     }
 
-    const profile = extractProfileFromUser(user as any)
+    const profile = extractProfileFromUser(user as unknown as User)
 
     expect(profile.displayName).toBe('홍길동')
     expect(profile.avatarUrl).toBe('https://example.com/avatar.jpg')
@@ -134,7 +135,7 @@ describe('extractProfileFromUser', () => {
       },
     }
 
-    const profile = extractProfileFromUser(user as any)
+    const profile = extractProfileFromUser(user as unknown as User)
 
     expect(profile.displayName).toBe('트위터유저')
     expect(profile.username).toBe('twitter_user')
@@ -148,7 +149,7 @@ describe('extractProfileFromUser', () => {
       user_metadata: {},
     }
 
-    const profile = extractProfileFromUser(user as any)
+    const profile = extractProfileFromUser(user as unknown as User)
 
     expect(profile.displayName).toBe('simple')
     expect(profile.username).toBe('simple')
@@ -162,7 +163,7 @@ describe('extractProfileFromUser', () => {
       user_metadata: undefined,
     }
 
-    const profile = extractProfileFromUser(user as any)
+    const profile = extractProfileFromUser(user as unknown as User)
 
     expect(profile.displayName).toBe('새로운 사용자')
     expect(profile.username).toBe('user_abc')
@@ -175,7 +176,7 @@ describe('extractProfileFromUser', () => {
       user_metadata: {},
     }
 
-    const profile = extractProfileFromUser(user as any)
+    const profile = extractProfileFromUser(user as unknown as User)
 
     // 소문자로 변환되고 특수문자가 변환됨
     expect(profile.username).toBe('test_user')

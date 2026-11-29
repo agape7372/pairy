@@ -55,26 +55,47 @@ export const DEFAULT_STICKER_LAYER: Omit<StickerLayer, 'id' | 'stickerId' | 'ima
   flipY: false,
 }
 
-/** 기본 장식 스티커 팩 (데모용 placeholder) */
+// 그림 = public/stickers/** (만드는 곳 scripts/stickers/gen.mjs — 다시 돌리면 아래 목록을 찍는다)
+/** 기본 장식 스티커 팩 */
 export const DECORATION_STICKER_PACK: StickerPack = {
   id: 'decoration-basic',
   name: '장식',
   category: 'decoration',
-  thumbnailUrl: '/stickers/decoration/thumbnail.png',
+  thumbnailUrl: '/stickers/decoration/heart.svg',
   stickers: [
-    // TODO: 실제 이미지 스티커 추가 예정
-    // { id: 'deco-heart', imageUrl: '/stickers/decoration/heart.png', tags: ['하트', 'heart'], defaultSize: { width: 60, height: 60 } },
+    { id: 'deco-heart', imageUrl: '/stickers/decoration/heart.svg', tags: ['하트', '사랑', '좋아'], defaultSize: { width: 110, height: 100 } },
+    { id: 'deco-hearts', imageUrl: '/stickers/decoration/hearts.svg', tags: ['겹친 하트', '하트', '둘', '커플', '사랑'], defaultSize: { width: 140, height: 110 } },
+    { id: 'deco-sparkle', imageUrl: '/stickers/decoration/sparkle.svg', tags: ['반짝이', '반짝', '빛', '별'], defaultSize: { width: 110, height: 110 } },
+    { id: 'deco-stars', imageUrl: '/stickers/decoration/stars.svg', tags: ['별 무리', '별', '밤', '작은 별'], defaultSize: { width: 130, height: 116 } },
+    { id: 'deco-flower', imageUrl: '/stickers/decoration/flower.svg', tags: ['꽃', '봄', '예쁨'], defaultSize: { width: 110, height: 110 } },
+    { id: 'deco-clover', imageUrl: '/stickers/decoration/clover.svg', tags: ['클로버', '네잎클로버', '행운', '풀'], defaultSize: { width: 110, height: 124 } },
+    { id: 'deco-note', imageUrl: '/stickers/decoration/note.svg', tags: ['음표', '노래', '음악', '흥얼'], defaultSize: { width: 104, height: 112 } },
+    { id: 'deco-surprise', imageUrl: '/stickers/decoration/surprise.svg', tags: ['물음표', '느낌표', '놀람', '궁금', '헉'], defaultSize: { width: 112, height: 120 } },
+    { id: 'deco-arrow', imageUrl: '/stickers/decoration/arrow.svg', tags: ['화살표', '가리키기', '여기', '방향'], defaultSize: { width: 150, height: 104 } },
+    { id: 'deco-moon', imageUrl: '/stickers/decoration/moon.svg', tags: ['달', '초승달', '밤', '꿈'], defaultSize: { width: 100, height: 110 } },
+    { id: 'deco-cloud', imageUrl: '/stickers/decoration/cloud.svg', tags: ['구름', '하늘', '몽글'], defaultSize: { width: 150, height: 96 } },
+    { id: 'deco-bolt', imageUrl: '/stickers/decoration/bolt.svg', tags: ['번개', '찌릿', '충격', '전기'], defaultSize: { width: 84, height: 124 } },
+    { id: 'deco-drop', imageUrl: '/stickers/decoration/drop.svg', tags: ['땀방울', '땀', '당황', '삐질', '물방울'], defaultSize: { width: 72, height: 96 } },
   ],
 }
 
-/** 프레임 스티커 팩 */
+/** 테이프 · 말풍선 · 메모 스티커 팩 */
 export const FRAME_STICKER_PACK: StickerPack = {
   id: 'frame-basic',
-  name: '프레임',
+  name: '메모',
   category: 'frame',
-  thumbnailUrl: '/stickers/frame/thumbnail.png',
+  thumbnailUrl: '/stickers/frame/tape.svg',
   stickers: [
-    // TODO: 실제 이미지 스티커 추가 예정
+    { id: 'frame-tape', imageUrl: '/stickers/frame/tape.svg', tags: ['테이프', '붙이기', '마스킹테이프'], defaultSize: { width: 220, height: 56 } },
+    { id: 'frame-washi', imageUrl: '/stickers/frame/washi.svg', tags: ['찢은 테이프', '테이프', '마스킹테이프', '줄무늬'], defaultSize: { width: 220, height: 60 } },
+    { id: 'frame-speech', imageUrl: '/stickers/frame/speech.svg', tags: ['말풍선', '대사', '말', '대화'], defaultSize: { width: 240, height: 180 } },
+    { id: 'frame-thought', imageUrl: '/stickers/frame/thought.svg', tags: ['생각 풍선', '말풍선', '생각', '상상', '속마음'], defaultSize: { width: 240, height: 190 } },
+    { id: 'frame-tag', imageUrl: '/stickers/frame/tag.svg', tags: ['이름표', '꼬리표', '이름', '라벨'], defaultSize: { width: 230, height: 104 } },
+    { id: 'frame-memo', imageUrl: '/stickers/frame/memo.svg', tags: ['메모지', '메모', '쪽지', '포스트잇'], defaultSize: { width: 200, height: 200 } },
+    { id: 'frame-corners', imageUrl: '/stickers/frame/corners.svg', tags: ['사진 모서리', '모서리', '사진', '액자'], defaultSize: { width: 300, height: 240 } },
+    { id: 'frame-brush', imageUrl: '/stickers/frame/brush.svg', tags: ['붓 밑줄', '밑줄', '강조', '붓'], defaultSize: { width: 280, height: 54 } },
+    { id: 'frame-circle', imageUrl: '/stickers/frame/circle.svg', tags: ['동그라미 표시', '동그라미', '표시', '강조', '체크'], defaultSize: { width: 240, height: 160 } },
+    { id: 'frame-brackets', imageUrl: '/stickers/frame/brackets.svg', tags: ['꺾쇠 틀', '꺾쇠', '괄호', '강조', '틀'], defaultSize: { width: 260, height: 180 } },
   ],
 }
 

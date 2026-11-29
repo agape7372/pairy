@@ -13,7 +13,6 @@ import { isValidUUID } from '@/lib/utils/validation'
 import {
   getStorageSet,
   saveStorageSet,
-  getStableCounts,
   DEMO_STORAGE_KEYS,
 } from '@/lib/utils/demoStorage'
 
@@ -47,14 +46,6 @@ interface UseFollowReturn {
 // 변경 이유: 로컬 localStorage 함수를 demoStorage 유틸리티로 대체 (코드 중복 제거)
 const getDemoFollows = () => getStorageSet(DEMO_STORAGE_KEYS.FOLLOWS)
 const saveDemoFollows = (follows: Set<string>) => saveStorageSet(DEMO_STORAGE_KEYS.FOLLOWS, follows)
-const getDemoCounts = (userId: string) => getStableCounts(
-  DEMO_STORAGE_KEYS.FOLLOW_COUNTS,
-  userId,
-  () => ({
-    follower: Math.floor(Math.random() * 1000) + 100,
-    following: Math.floor(Math.random() * 500) + 50,
-  })
-)
 
 export function useFollow(targetUserId: string): UseFollowReturn {
   const [isFollowing, setIsFollowing] = useState(false)
@@ -95,10 +86,9 @@ export function useFollow(targetUserId: string): UseFollowReturn {
         // 데모 모드: localStorage에서 팔로우 상태 로드
         const demoFollows = getDemoFollows()
         setIsFollowing(demoFollows.has(targetUserId))
-        // 데모 모드: 안정적인 카운트 (localStorage에 저장되어 변하지 않음)
-        const counts = getDemoCounts(targetUserId)
-        setFollowerCount(counts.follower)
-        setFollowingCount(counts.following)
+        // 이 브라우저의 내 팔로우만 센다(지어낸 숫자 없음).
+        setFollowerCount(demoFollows.has(targetUserId) ? 1 : 0)
+        setFollowingCount(0)
         setIsLoading(false)
         return
       }
@@ -300,12 +290,7 @@ export function useFollowers(userId: string) {
       setIsLoading(true)
 
       if (IS_DEMO_MODE) {
-        // 데모 모드: 샘플 데이터
-        setFollowers([
-          { id: '1', display_name: '딸기크림', avatar_url: null, username: 'strawberry123' },
-          { id: '2', display_name: '페어리', avatar_url: null, username: 'fairy_art' },
-          { id: '3', display_name: '문라이트', avatar_url: null, username: 'moonlight' },
-        ])
+        setFollowers([])
         setIsLoading(false)
         return
       }
@@ -334,7 +319,7 @@ export function useFollowers(userId: string) {
         // NOTE: Supabase 타입 추론이 복잡하므로 unknown을 통해 변환
         const followersList = ((data || []) as unknown as FollowerQueryResult[])
           .map((item) => item.follower)
-          .filter((f): f is ProfileInfo => f !== null)
+          .filter((f): f is ProfileInfo => f !== null && Boolean(f.display_name)) // 익명(이름 없는) 프로필 제외
 
         setFollowers(followersList)
       } catch (error) {
@@ -365,11 +350,7 @@ export function useFollowing(userId: string) {
       setIsLoading(true)
 
       if (IS_DEMO_MODE) {
-        // 데모 모드: 샘플 데이터
-        setFollowing([
-          { id: '4', display_name: '민트초코', avatar_url: null, username: 'mintchoco' },
-          { id: '5', display_name: '로즈베리', avatar_url: null, username: 'roseberry' },
-        ])
+        setFollowing([])
         setIsLoading(false)
         return
       }
@@ -398,7 +379,7 @@ export function useFollowing(userId: string) {
         // NOTE: Supabase 타입 추론이 복잡하므로 unknown을 통해 변환
         const followingList = ((data || []) as unknown as FollowingQueryResult[])
           .map((item) => item.following)
-          .filter((f): f is ProfileInfo => f !== null)
+          .filter((f): f is ProfileInfo => f !== null && Boolean(f.display_name)) // 익명(이름 없는) 프로필 제외
 
         setFollowing(followingList)
       } catch (error) {

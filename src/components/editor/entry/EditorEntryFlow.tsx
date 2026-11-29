@@ -1,81 +1,74 @@
 'use client'
 
-import { useEffect } from 'react'
-import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { motion, AnimatePresence } from 'framer-motion'
-import { ArrowLeft, Home, AlertCircle, X } from 'lucide-react'
+import { useEffect, useMemo } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { ArrowLeft, X } from 'lucide-react'
 import { cn } from '@/lib/utils/cn'
-import { Button } from '@/components/ui'
+import { PairDots } from '@/components/ui'
+import { StepBar } from '@/components/ui/step-bar'
 import { useEditorEntryStore } from '@/stores/editorEntryStore'
 import { useUser } from '@/hooks/useUser'
 import { isSupabaseConfigured } from '@/lib/supabase/client'
+import { ensureSession } from '@/lib/auth/session'
+import { getCatalogTemplate } from '@/lib/templates/catalog'
 import { ModeSelectionStep } from './ModeSelectionStep'
-import { TemplateSelectionStep } from './TemplateSelectionStep'
+import { TemplateSelectionStep, toSelectedTemplate } from './TemplateSelectionStep'
 import { TitleInputStep } from './TitleInputStep'
-import { ENTRY_STEPS } from '@/types/editor-entry'
-import { DoodleStars } from '@/components/ui/sparkles'
+import { ENTRY_STEPS, type EntryStep } from '@/types/editor-entry'
 
-// ============================================
-// 애니메이션 설정
-// ============================================
-
-const pageVariants = {
-  initial: { opacity: 0, x: 50 },
-  animate: { opacity: 1, x: 0 },
-  exit: { opacity: 0, x: -50 },
+const STEP_LABEL: Record<EntryStep, string> = {
+  'mode-select': '방식',
+  'template-select': '틀',
+  'title-input': '제목',
 }
 
-const pageTransition = {
-  type: 'spring' as const,
-  stiffness: 300,
-  damping: 30,
-}
-
-// ============================================
-// 메인 컴포넌트
-// ============================================
+const iconButton =
+  'flex size-11 items-center justify-center rounded-full text-ink-soft transition-colors hover:bg-paper-sunk hover:text-ink'
 
 interface EditorEntryFlowProps {
   className?: string
 }
 
+/** 채우기 시작: ① 혼자/같이 → ② 틀 고르기 → ③ 제목. 한 화면에서 단계만 바뀐다(?template= 이면 ②를 건너뜀) */
 export function EditorEntryFlow({ className }: EditorEntryFlowProps) {
   const router = useRouter()
+  const searchParams = useSearchParams()
   const { user, isLoading: userLoading } = useUser()
   const isDemoMode = !isSupabaseConfigured()
 
-  const {
-    step,
-    mode,
-    error,
-    isLoading,
-    goBack,
-    canGoBack,
-    clearError,
-    reset,
-    getProgressPercent,
-  } = useEditorEntryStore()
+  const { step, error, goBack, goToStep, clearError, reset, selectTemplate } = useEditorEntryStore()
 
-  // 로그인 체크 (데모 모드에서는 스킵)
+  // ?template=<id> 로 들어오면 틀은 이미 골랐다
+  const presetId = searchParams.get('template')
+  const preset = useMemo(() => {
+    const t = presetId ? getCatalogTemplate(presetId) : undefined
+    return t ? toSelectedTemplate(t) : null
+  }, [presetId])
+
+  // 들어올 때마다 처음부터(지난 진입 상태가 남아 있지 않게)
+  useEffect(() => {
+    reset()
+  }, [reset, presetId])
+
+  // 계정이 없으면 둘러보기 계정부터(에디터로 넘어가기 전에 끝낸다). 만들 수 없을 때만 로그인으로.
   useEffect(() => {
     if (!isDemoMode && !userLoading && !user) {
-      router.push('/login?redirectTo=/editor/new')
+      void ensureSession().then((session) => {
+        if (!session) router.push('/login?redirectTo=/editor/new')
+      })
     }
   }, [user, userLoading, router, isDemoMode])
 
-  // 컴포넌트 언마운트 시 리셋
-  useEffect(() => {
-    return () => {
-      // 페이지 이탈 시 리셋하지 않음 (에디터로 이동 중일 수 있음)
-    }
-  }, [])
+  const steps = preset ? ENTRY_STEPS.filter((s) => s !== 'template-select') : ENTRY_STEPS
+  const currentIndex = steps.indexOf(step)
 
   const handleBack = () => {
-    if (canGoBack()) {
-      goBack()
-    } else {
+    if (step === 'mode-select') {
       router.push('/')
+    } else if (preset && step === 'title-input') {
+      goToStep('mode-select')
+    } else {
+      goBack()
     }
   }
 
@@ -84,234 +77,56 @@ export function EditorEntryFlow({ className }: EditorEntryFlowProps) {
     router.push('/')
   }
 
-  // 현재 단계 인덱스
-  const currentStepIndex = ENTRY_STEPS.indexOf(step)
-  const progressPercent = getProgressPercent()
-
-  // 단계별 타이틀
-  const getStepTitle = () => {
-    switch (step) {
-      case 'mode-select':
-        return '새 작업 만들기'
-      case 'template-select':
-        return mode === 'duo' ? '듀오 작업 템플릿' : '솔로 작업 템플릿'
-      case 'title-input':
-        return '작업 정보 입력'
-      default:
-        return '새 작업 만들기'
-    }
-  }
-
-  // 로딩 중 - 귀여운 스피너
   if (userLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.9 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ type: 'spring', stiffness: 300 }}
-          className="text-center"
-        >
-          {/* 귀여운 로딩 애니메이션 */}
-          <motion.div
-            className="w-16 h-16 mx-auto mb-4 relative"
-            animate={{ rotate: 360 }}
-            transition={{ duration: 2, repeat: Infinity, ease: 'linear' }}
-          >
-            <div className="absolute inset-0 rounded-full border-4 border-primary-100" />
-            <div className="absolute inset-0 rounded-full border-4 border-transparent border-t-primary-400 border-r-accent-400" />
-            <motion.div
-              className="absolute inset-2 flex items-center justify-center"
-              animate={{ scale: [1, 1.1, 1] }}
-              transition={{ duration: 1.5, repeat: Infinity }}
-            >
-              <span className="text-2xl">✨</span>
-            </motion.div>
-          </motion.div>
-          <motion.p
-            className="text-gray-500"
-            animate={{ opacity: [0.5, 1, 0.5] }}
-            transition={{ duration: 1.5, repeat: Infinity }}
-          >
-            준비 중이에요...
-          </motion.p>
-        </motion.div>
+      <div className="flex min-h-dvh items-center justify-center bg-paper">
+        <PairDots size="lg" />
       </div>
     )
   }
 
   return (
-    <div className={cn('min-h-screen bg-gray-50 relative overflow-hidden', className)}>
-      {/* 배경 Doodle Stars - 깜빡이는 손그림 별들 */}
-      <DoodleStars
-        count={18}
-        colors={['#FFD9D9', '#FFEAEA', '#D7FAFA', '#FFF5CC', '#E8D7FA']}
-        minSize={10}
-        maxSize={28}
-        glowRatio={0.5}
-        className="fixed inset-0 z-0"
-      />
-
-      {/* 헤더 - Glass Effect */}
-      <header className="sticky top-0 z-50 bg-white/80 backdrop-blur-md border-b border-gray-200/50">
-        <div className="max-w-4xl mx-auto px-4">
-          <div className="flex items-center justify-between h-14">
-            {/* 뒤로가기 */}
-            <button
-              onClick={handleBack}
-              className="flex items-center gap-2 text-gray-500 hover:text-gray-700 transition-colors"
-            >
-              <ArrowLeft className="w-5 h-5" />
-              <span className="hidden sm:inline text-sm font-medium">뒤로</span>
-            </button>
-
-            {/* 타이틀 */}
-            <h1 className="text-lg font-semibold text-gray-900">
-              {getStepTitle()}
-            </h1>
-
-            {/* 닫기 */}
-            <button
-              onClick={handleClose}
-              className="p-2 text-gray-400 hover:text-gray-600 transition-colors"
-              aria-label="닫기"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-
-          {/* 진행 바 - 반짝 효과 */}
-          <div className="h-1.5 bg-gray-100 -mx-4 rounded-full overflow-hidden">
-            <motion.div
-              className="h-full bg-gradient-to-r from-primary-400 via-accent-400 to-primary-400 bg-[length:200%_100%] progress-sparkle"
-              initial={{ width: 0 }}
-              animate={{
-                width: `${progressPercent}%`,
-                backgroundPosition: ['0% 0%', '100% 0%'],
-              }}
-              transition={{
-                width: { type: 'spring', stiffness: 300, damping: 30 },
-                backgroundPosition: { duration: 2, repeat: Infinity, ease: 'linear' }
-              }}
-            />
-          </div>
-        </div>
+    <div className={cn('flex min-h-dvh flex-col bg-paper text-ink', className)}>
+      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line px-1.5 md:px-3">
+        <button type="button" onClick={handleBack} className={iconButton} aria-label="뒤로">
+          <ArrowLeft className="size-5" aria-hidden="true" />
+        </button>
+        <h1 className="min-w-0 flex-1 truncate text-[16px] font-bold">채우기 시작</h1>
+        <button type="button" onClick={handleClose} className={iconButton} aria-label="닫기">
+          <X className="size-5" aria-hidden="true" />
+        </button>
       </header>
 
-      {/* 에러 알림 */}
-      <AnimatePresence>
+      <main className="mx-auto flex w-full max-w-[1120px] flex-1 flex-col px-4 pb-16 pt-6 md:px-8 md:pt-10">
+        {/* 단계 표시 — 올리기 화면과 같은 공용 단계 막대 */}
+        <StepBar
+          steps={steps.map((s) => STEP_LABEL[s])}
+          current={currentIndex}
+          onStepClick={(index) => goToStep(steps[index])}
+          className="mb-8"
+        />
+
         {error && (
-          <motion.div
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
-            className="fixed top-16 left-1/2 -translate-x-1/2 z-50 max-w-md w-full mx-4"
+          <div
+            role="alert"
+            className="mx-auto mb-6 flex w-full max-w-md items-center gap-2 rounded-[14px] border-[1.5px] border-line bg-card py-1 pl-4 pr-1 text-[14px] text-error-dark"
           >
-            <div className="bg-red-50 border border-red-200 rounded-xl p-4 shadow-lg flex items-start gap-3">
-              <AlertCircle className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
-              <div className="flex-1">
-                <p className="text-sm text-red-700">{error}</p>
-              </div>
-              <button
-                onClick={clearError}
-                className="p-1 text-red-400 hover:text-red-600 transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </motion.div>
+            <p className="flex-1">{error}</p>
+            <button type="button" onClick={clearError} className={iconButton} aria-label="알림 닫기">
+              <X className="size-4" aria-hidden="true" />
+            </button>
+          </div>
         )}
-      </AnimatePresence>
 
-      {/* 스텝 인디케이터 - 귀여운 진행 표시 */}
-      <div className="max-w-4xl mx-auto px-4 py-6">
-        <div className="flex items-center justify-center gap-2">
-          {ENTRY_STEPS.map((s, index) => {
-            const isActive = index === currentStepIndex
-            const isCompleted = index < currentStepIndex
-
-            return (
-              <div key={s} className="flex items-center gap-2">
-                <motion.div
-                  className={cn(
-                    'w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold',
-                    isActive
-                      ? 'bg-gradient-to-br from-primary-400 to-accent-400 text-white shadow-[0_2px_8px_rgba(255,180,180,0.5)]'
-                      : isCompleted
-                      ? 'bg-primary-200 text-primary-600'
-                      : 'bg-gray-100 text-gray-400'
-                  )}
-                  initial={false}
-                  animate={
-                    isActive
-                      ? { scale: [1, 1.15, 1], transition: { duration: 0.4, type: 'spring' } }
-                      : isCompleted
-                      ? { scale: 1 }
-                      : { scale: 1 }
-                  }
-                >
-                  {isCompleted ? (
-                    <motion.span
-                      initial={{ scale: 0, rotate: -180 }}
-                      animate={{ scale: 1, rotate: 0 }}
-                      transition={{ type: 'spring', stiffness: 400 }}
-                    >
-                      ✓
-                    </motion.span>
-                  ) : (
-                    index + 1
-                  )}
-                </motion.div>
-                {index < ENTRY_STEPS.length - 1 && (
-                  <motion.div
-                    className="w-8 h-1 rounded-full bg-gray-200 overflow-hidden"
-                  >
-                    <motion.div
-                      className="h-full bg-gradient-to-r from-primary-300 to-accent-300"
-                      initial={{ width: 0 }}
-                      animate={{ width: isCompleted ? '100%' : '0%' }}
-                      transition={{ duration: 0.4, ease: 'easeOut' }}
-                    />
-                  </motion.div>
-                )}
-              </div>
-            )
-          })}
+        {/* 단계 내용 — 제자리에서 불투명도만 */}
+        <div key={step} className="animate-paper-in">
+          {step === 'mode-select' && (
+            <ModeSelectionStep onSelected={preset ? () => selectTemplate(preset) : undefined} />
+          )}
+          {step === 'template-select' && <TemplateSelectionStep />}
+          {step === 'title-input' && <TitleInputStep />}
         </div>
-      </div>
-
-      {/* 메인 콘텐츠 */}
-      <main className="max-w-4xl mx-auto px-4 pb-12">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={step}
-            variants={pageVariants}
-            initial="initial"
-            animate="animate"
-            exit="exit"
-            transition={pageTransition}
-          >
-            {step === 'mode-select' && <ModeSelectionStep />}
-            {step === 'template-select' && <TemplateSelectionStep />}
-            {step === 'title-input' && <TitleInputStep />}
-          </motion.div>
-        </AnimatePresence>
       </main>
-
-      {/* 홈 버튼 (고정) */}
-      <div className="fixed bottom-6 left-6">
-        <Button
-          variant="secondary"
-          size="sm"
-          className="shadow-lg"
-          asChild
-        >
-          <Link href="/">
-            <Home className="w-4 h-4 mr-2" />
-            홈으로
-          </Link>
-        </Button>
-      </div>
     </div>
   )
 }

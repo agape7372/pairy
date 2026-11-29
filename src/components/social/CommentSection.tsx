@@ -1,373 +1,276 @@
 'use client'
 
-import { useState } from 'react'
-import { MessageCircle, Heart, CornerDownRight, MoreHorizontal, Trash2, Edit2, Loader2 } from 'lucide-react'
-import { Button, useToast } from '@/components/ui'
+import { useState, type FormEvent } from 'react'
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import { Heart } from 'lucide-react'
+import { Button, Modal, PairDots, Silhouette, useToast } from '@/components/ui'
 import { useComments } from '@/hooks/useComments'
+import { useUser } from '@/hooks/useUser'
 import { cn } from '@/lib/utils/cn'
 import type { CommentWithUser } from '@/types/database.types'
+import { PopIcon } from './PopIcon'
 
 interface CommentSectionProps {
   templateId: string
   className?: string
 }
 
-export function CommentSection({ templateId, className }: CommentSectionProps) {
-  const {
-    comments,
-    isLoading,
-    addComment,
-    editComment,
-    deleteComment,
-    likeComment,
-    unlikeComment,
-  } = useComments(templateId)
+const field =
+  'w-full resize-none rounded-[14px] border-[1.5px] border-line bg-card px-4 py-3 text-[15px] text-ink placeholder:text-ink-faint ' +
+  'transition-[border-color] duration-150 ease-out hover:border-ink-faint focus:border-outline focus:outline-none'
 
-  const [newComment, setNewComment] = useState('')
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const toast = useToast()
+function relativeTime(dateStr: string) {
+  const diff = Date.now() - new Date(dateStr).getTime()
+  const minutes = Math.floor(diff / 60000)
+  if (minutes < 1) return '방금'
+  if (minutes < 60) return `${minutes}분 전`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours}시간 전`
+  const days = Math.floor(hours / 24)
+  if (days < 7) return `${days}일 전`
+  return new Date(dateStr).toLocaleDateString('ko-KR')
+}
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!newComment.trim() || isSubmitting) return
-
-    setIsSubmitting(true)
-    const success = await addComment(newComment.trim())
-    if (success) {
-      setNewComment('')
-    } else {
-      toast.error('댓글 저장에 실패했어요. 로그인 상태를 확인해주세요.')
-    }
-    setIsSubmitting(false)
-  }
-
+function Avatar({ src, size = 40 }: { src?: string | null; size?: number }) {
+  const [failed, setFailed] = useState(false)
   return (
-    <div className={cn('', className)}>
-      {/* Header */}
-      <div className="flex items-center gap-2 mb-6">
-        <MessageCircle className="w-5 h-5 text-gray-600" />
-        <h3 className="text-lg font-semibold text-gray-900">
-          댓글 <span className="text-primary-400">{comments.length}</span>
-        </h3>
-      </div>
-
-      {/* Comment Input */}
-      <form onSubmit={handleSubmit} className="mb-6">
-        <div className="flex gap-3">
-          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary-200 to-accent-200 flex items-center justify-center text-lg shrink-0">
-            👤
-          </div>
-          <div className="flex-1">
-            <textarea
-              value={newComment}
-              onChange={(e) => setNewComment(e.target.value)}
-              placeholder="댓글을 작성해주세요..."
-              className="w-full px-4 py-3 border border-gray-200 rounded-xl resize-none focus:outline-none focus:ring-2 focus:ring-primary-300 focus:border-transparent"
-              rows={3}
-            />
-            <div className="flex justify-end mt-2">
-              <Button
-                type="submit"
-                size="sm"
-                disabled={!newComment.trim() || isSubmitting}
-              >
-                {isSubmitting ? (
-                  <>
-                    <Loader2 className="w-4 h-4 mr-1 animate-spin" />
-                    등록 중...
-                  </>
-                ) : (
-                  '댓글 등록'
-                )}
-              </Button>
-            </div>
-          </div>
-        </div>
-      </form>
-
-      {/* Comments List */}
-      {isLoading ? (
-        <div className="flex justify-center py-12">
-          <Loader2 className="w-8 h-8 text-primary-400 animate-spin" />
-        </div>
-      ) : comments.length === 0 ? (
-        <div className="text-center py-12">
-          <MessageCircle className="w-12 h-12 text-gray-200 mx-auto mb-4" />
-          <p className="text-gray-500">아직 댓글이 없어요. 첫 댓글을 남겨보세요!</p>
-        </div>
+    <span
+      className="flex shrink-0 items-end justify-center overflow-hidden rounded-full border-[1.5px] border-line bg-paper-sunk"
+      style={{ width: size, height: size }}
+      aria-hidden="true"
+    >
+      {src && !failed ? (
+        // eslint-disable-next-line @next/next/no-img-element -- 사용자 아바타
+        <img src={src} alt="" className="size-full object-cover" onError={() => setFailed(true)} />
       ) : (
-        <div className="space-y-6">
-          {comments.map((comment) => (
-            <CommentItem
-              key={comment.id}
-              comment={comment}
-              onReply={addComment}
-              onEdit={editComment}
-              onDelete={deleteComment}
-              onLike={likeComment}
-              onUnlike={unlikeComment}
-            />
-          ))}
-        </div>
+        <Silhouette className="w-[78%] text-ink-faint/50" />
       )}
-    </div>
+    </span>
   )
 }
 
-// 개별 댓글 아이템
-interface CommentItemProps {
-  comment: CommentWithUser
-  onReply: (content: string, parentId: string) => Promise<boolean>
-  onEdit: (commentId: string, content: string) => Promise<boolean>
-  onDelete: (commentId: string) => Promise<boolean>
-  onLike: (commentId: string) => Promise<boolean>
-  onUnlike: (commentId: string) => Promise<boolean>
-  isReply?: boolean
-}
-
-function CommentItem({
-  comment,
-  onReply,
-  onEdit,
-  onDelete,
-  onLike,
-  onUnlike,
-  isReply = false,
-}: CommentItemProps) {
-  const [showReplyInput, setShowReplyInput] = useState(false)
-  const [replyContent, setReplyContent] = useState('')
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const [isEditing, setIsEditing] = useState(false)
-  const [editContent, setEditContent] = useState(comment.content)
-  const [showMenu, setShowMenu] = useState(false)
+export function CommentSection({ templateId, className }: CommentSectionProps) {
+  const { comments, isLoading, addComment, editComment, deleteComment, likeComment, unlikeComment } =
+    useComments(templateId)
+  const { user, isLoading: userLoading } = useUser()
+  const pathname = usePathname()
   const toast = useToast()
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [deleting, setDeleting] = useState<string | null>(null)
 
-  const handleReply = async () => {
-    if (!replyContent.trim() || isSubmitting) return
+  const total = comments.reduce((n, c) => n + 1 + (c.replies?.length ?? 0), 0)
 
-    setIsSubmitting(true)
-    const success = await onReply(replyContent.trim(), comment.id)
-    if (success) {
-      setReplyContent('')
-      setShowReplyInput(false)
-    } else {
-      toast.error('댓글 저장에 실패했어요. 로그인 상태를 확인해주세요.')
-    }
-    setIsSubmitting(false)
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!text.trim() || busy) return
+    setBusy(true)
+    const ok = await addComment(text.trim())
+    setBusy(false)
+    if (ok) setText('')
+    else toast.error('댓글을 저장하지 못했어요')
   }
 
-  const handleEdit = async () => {
-    if (!editContent.trim() || isSubmitting) return
-
-    setIsSubmitting(true)
-    const success = await onEdit(comment.id, editContent.trim())
-    if (success) {
-      setIsEditing(false)
-    } else {
-      toast.error('댓글 저장에 실패했어요. 로그인 상태를 확인해주세요.')
-    }
-    setIsSubmitting(false)
-  }
-
-  const handleDelete = async () => {
-    if (confirm('댓글을 삭제하시겠어요?')) {
-      const success = await onDelete(comment.id)
-      if (!success) {
-        toast.error('처리에 실패했어요.')
-      }
-    }
-  }
-
-  const handleLikeToggle = async () => {
-    const success = comment.isLiked
-      ? await onUnlike(comment.id)
-      : await onLike(comment.id)
-    if (!success) {
-      toast.error('처리에 실패했어요.')
-    }
-  }
-
-  // 상대 시간 포맷
-  const formatRelativeTime = (dateStr: string) => {
-    const date = new Date(dateStr)
-    const now = new Date()
-    const diff = now.getTime() - date.getTime()
-    const minutes = Math.floor(diff / 60000)
-    const hours = Math.floor(diff / 3600000)
-    const days = Math.floor(diff / 86400000)
-
-    if (minutes < 1) return '방금 전'
-    if (minutes < 60) return `${minutes}분 전`
-    if (hours < 24) return `${hours}시간 전`
-    if (days < 7) return `${days}일 전`
-    return date.toLocaleDateString('ko-KR')
-  }
+  const item = (c: CommentWithUser, isReply = false) => (
+    <CommentItem
+      key={c.id}
+      comment={c}
+      isReply={isReply}
+      isMine={Boolean(user && c.user_id === user.id)}
+      canWrite={Boolean(user)}
+      onReply={addComment}
+      onEdit={editComment}
+      onAskDelete={setDeleting}
+      onLike={c.isLiked ? unlikeComment : likeComment}
+    >
+      {c.replies?.map((r) => item(r, true))}
+    </CommentItem>
+  )
 
   return (
-    <div className={cn('', isReply && 'ml-12 mt-4')}>
-      <div className="flex gap-3">
-        {/* Avatar */}
-        <div className={cn(
-          'rounded-full bg-gradient-to-br from-primary-200 to-accent-200 flex items-center justify-center shrink-0',
-          isReply ? 'w-8 h-8 text-sm' : 'w-10 h-10 text-lg'
-        )}>
-          {comment.user.avatar_url ? (
-            <img
-              src={comment.user.avatar_url}
-              alt=""
-              className="w-full h-full rounded-full object-cover"
-              onError={(e) => {
-                // 이미지 로드 실패 시 기본 이모지로 대체
-                e.currentTarget.style.display = 'none'
-                e.currentTarget.parentElement!.textContent = '👤'
-              }}
+    <section aria-labelledby="comments-title" className={className}>
+      <h2 id="comments-title" className="flex items-baseline gap-2 text-xl font-bold text-ink">
+        댓글
+        {total > 0 && <span className="text-base font-semibold text-ink-faint tabular-nums">{total}</span>}
+      </h2>
+
+      <div className="mt-5">
+        {!userLoading && (user ? (
+          <form onSubmit={submit} className="flex flex-col gap-2">
+            <textarea
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder="댓글"
+              aria-label="댓글"
+              rows={3}
+              maxLength={1000}
+              className={field}
             />
-          ) : (
-            '👤'
-          )}
-        </div>
-
-        {/* Content */}
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-1">
-            <span className="font-medium text-gray-900 text-sm">
-              {comment.user.display_name || '익명'}
-            </span>
-            <span className="text-xs text-gray-400">
-              {formatRelativeTime(comment.created_at)}
-            </span>
-            {comment.is_edited && (
-              <span className="text-xs text-gray-400">(수정됨)</span>
-            )}
-          </div>
-
-          {/* Edit mode or display mode */}
-          {isEditing ? (
-            <div className="mt-2">
-              <textarea
-                value={editContent}
-                onChange={(e) => setEditContent(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-200 rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-primary-300"
-                rows={2}
-              />
-              <div className="flex gap-2 mt-2">
-                <Button size="sm" onClick={handleEdit} disabled={isSubmitting}>
-                  {isSubmitting ? '저장 중...' : '저장'}
-                </Button>
-                <Button size="sm" variant="outline" onClick={() => setIsEditing(false)}>
-                  취소
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <p className="text-gray-700 text-sm whitespace-pre-wrap">{comment.content}</p>
-          )}
-
-          {/* Actions */}
-          <div className="flex items-center gap-4 mt-2">
-            <button
-              onClick={handleLikeToggle}
-              className={cn(
-                'flex items-center gap-1 text-xs transition-colors',
-                comment.isLiked ? 'text-red-500' : 'text-gray-400 hover:text-red-400'
-              )}
-            >
-              <Heart className={cn('w-4 h-4', comment.isLiked && 'fill-current')} />
-              <span>{comment.like_count}</span>
-            </button>
-
-            {!isReply && (
-              <button
-                onClick={() => setShowReplyInput(!showReplyInput)}
-                className="flex items-center gap-1 text-xs text-gray-400 hover:text-primary-400 transition-colors"
-              >
-                <CornerDownRight className="w-4 h-4" />
-                <span>답글</span>
-              </button>
-            )}
-
-            {/* Menu */}
-            <div className="relative ml-auto">
-              <button
-                onClick={() => setShowMenu(!showMenu)}
-                className="p-1 text-gray-400 hover:text-gray-600 transition-colors"
-              >
-                <MoreHorizontal className="w-4 h-4" />
-              </button>
-              {showMenu && (
-                <>
-                  <div
-                    className="fixed inset-0 z-10"
-                    onClick={() => setShowMenu(false)}
-                  />
-                  <div className="absolute right-0 top-full mt-1 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-20 min-w-[100px]">
-                    <button
-                      onClick={() => {
-                        setIsEditing(true)
-                        setShowMenu(false)
-                      }}
-                      className="w-full px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"
-                    >
-                      <Edit2 className="w-4 h-4" />
-                      수정
-                    </button>
-                    <button
-                      onClick={() => {
-                        handleDelete()
-                        setShowMenu(false)
-                      }}
-                      className="w-full px-3 py-2 text-left text-sm text-red-500 hover:bg-red-50 flex items-center gap-2"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                      삭제
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-
-          {/* Reply Input */}
-          {showReplyInput && (
-            <div className="mt-3 flex gap-2">
-              <input
-                type="text"
-                value={replyContent}
-                onChange={(e) => setReplyContent(e.target.value)}
-                placeholder="답글을 작성해주세요..."
-                className="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-300"
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault()
-                    handleReply()
-                  }
-                }}
-              />
-              <Button size="sm" onClick={handleReply} disabled={isSubmitting}>
-                {isSubmitting ? '...' : '등록'}
+            <div className="flex justify-end">
+              <Button type="submit" size="sm" disabled={!text.trim()} isLoading={busy}>
+                등록
               </Button>
             </div>
-          )}
+          </form>
+        ) : (
+          <div className="flex items-center justify-between gap-3 rounded-[20px] border-[1.5px] border-line bg-card px-5 py-4">
+            <p className="text-[15px] font-semibold text-ink">로그인이 필요해요</p>
+            <Button asChild size="sm" variant="secondary">
+              <Link href={`/login?redirectTo=${encodeURIComponent(pathname)}`}>로그인</Link>
+            </Button>
+          </div>
+        ))}
+      </div>
 
-          {/* Replies */}
-          {comment.replies && comment.replies.length > 0 && (
-            <div className="space-y-4 mt-4">
-              {comment.replies.map((reply) => (
-                <CommentItem
-                  key={reply.id}
-                  comment={reply}
-                  onReply={onReply}
-                  onEdit={onEdit}
-                  onDelete={onDelete}
-                  onLike={onLike}
-                  onUnlike={onUnlike}
-                  isReply
-                />
-              ))}
+      <div className="mt-8">
+        {isLoading ? (
+          <div className="flex justify-center py-10">
+            <PairDots label="댓글 불러오는 중" />
+          </div>
+        ) : comments.length === 0 ? (
+          <p className="py-6 text-center text-[15px] text-ink-faint">댓글이 없어요</p>
+        ) : (
+          <ul className="flex flex-col divide-y divide-line">{comments.map((c) => item(c))}</ul>
+        )}
+      </div>
+
+      <Modal isOpen={Boolean(deleting)} onClose={() => setDeleting(null)} title="댓글을 지울까요?" size="sm">
+        <div className="mt-2 grid grid-cols-2 gap-3">
+          <Button variant="secondary" onClick={() => setDeleting(null)}>
+            취소
+          </Button>
+          <Button
+            onClick={async () => {
+              const id = deleting
+              setDeleting(null)
+              if (id && !(await deleteComment(id))) toast.error('지우지 못했어요')
+            }}
+          >
+            지우기
+          </Button>
+        </div>
+      </Modal>
+    </section>
+  )
+}
+
+interface CommentItemProps {
+  comment: CommentWithUser
+  isReply: boolean
+  isMine: boolean
+  canWrite: boolean
+  onReply: (content: string, parentId: string) => Promise<boolean>
+  onEdit: (commentId: string, content: string) => Promise<boolean>
+  onAskDelete: (commentId: string) => void
+  onLike: (commentId: string) => Promise<boolean>
+  children?: React.ReactNode
+}
+
+function CommentItem({ comment, isReply, isMine, canWrite, onReply, onEdit, onAskDelete, onLike, children }: CommentItemProps) {
+  const toast = useToast()
+  const [mode, setMode] = useState<'view' | 'edit' | 'reply'>('view')
+  const [draft, setDraft] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const save = async () => {
+    if (!draft.trim() || busy) return
+    setBusy(true)
+    const ok = mode === 'edit' ? await onEdit(comment.id, draft.trim()) : await onReply(draft.trim(), comment.id)
+    setBusy(false)
+    if (ok) {
+      setMode('view')
+      setDraft('')
+    } else toast.error('댓글을 저장하지 못했어요')
+  }
+
+  const like = async () => {
+    if (!(await onLike(comment.id))) toast.error('로그인이 필요해요')
+  }
+
+  const action = 'h-8 rounded-full px-2 text-[13px] font-semibold text-ink-faint transition-colors hover:text-ink'
+
+  return (
+    <li className={cn('flex gap-3', isReply ? 'pt-4' : 'py-5')}>
+      <Avatar src={comment.user.avatar_url} size={isReply ? 32 : 40} />
+      <div className="min-w-0 flex-1">
+        <p className="flex min-w-0 items-baseline gap-2">
+          <span className="truncate text-sm font-bold text-ink">{comment.user.display_name || '손님'}</span>
+          <span className="shrink-0 text-xs text-ink-faint">
+            {relativeTime(comment.created_at)}
+            {comment.is_edited && ' · 고침'}
+          </span>
+        </p>
+
+        {mode !== 'edit' && (
+          <p className="mt-1 whitespace-pre-wrap break-words text-[15px] leading-relaxed text-ink">{comment.content}</p>
+        )}
+
+        {mode !== 'view' && (
+          <div className="mt-2 flex flex-col gap-2">
+            <textarea
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              aria-label={mode === 'edit' ? '댓글 고치기' : '답글'}
+              placeholder={mode === 'edit' ? undefined : '답글'}
+              rows={2}
+              maxLength={1000}
+              autoFocus
+              className={field}
+            />
+            <div className="flex justify-end gap-2">
+              <Button size="sm" variant="ghost" onClick={() => setMode('view')}>
+                취소
+              </Button>
+              <Button size="sm" onClick={save} disabled={!draft.trim()} isLoading={busy}>
+                {mode === 'edit' ? '저장' : '등록'}
+              </Button>
             </div>
+          </div>
+        )}
+
+        <div className="-ml-2 mt-1 flex items-center gap-1">
+          <button
+            type="button"
+            onClick={like}
+            aria-pressed={Boolean(comment.isLiked)}
+            aria-label={comment.isLiked ? '좋아요 취소' : '좋아요'}
+            className={cn(action, 'inline-flex items-center gap-1')}
+          >
+            <PopIcon on={Boolean(comment.isLiked)}>
+              <Heart
+                className={cn('size-4', comment.isLiked && 'fill-sticker-pink text-outline')}
+                aria-hidden="true"
+              />
+            </PopIcon>
+            <span className="tabular-nums">{comment.like_count}</span>
+          </button>
+          {!isReply && canWrite && mode === 'view' && (
+            <button type="button" className={action} onClick={() => setMode('reply')}>
+              답글
+            </button>
+          )}
+          {isMine && mode === 'view' && (
+            <>
+              <button
+                type="button"
+                className={action}
+                onClick={() => {
+                  setDraft(comment.content)
+                  setMode('edit')
+                }}
+              >
+                고치기
+              </button>
+              <button type="button" className={action} onClick={() => onAskDelete(comment.id)}>
+                지우기
+              </button>
+            </>
           )}
         </div>
+
+        {children && <ul className="flex flex-col">{children}</ul>}
       </div>
-    </div>
+    </li>
   )
 }

@@ -13,6 +13,7 @@ import { resolveColor } from '@/lib/utils/canvasUtils'
 import { calculateFittedFontSize } from '@/lib/utils/textMeasure'
 import { generateCurvePath } from '@/lib/utils/curvePath'
 import type { TextField, ColorData, TextStyle, TextGradient } from '@/types/template'
+import { CANVAS_THEME } from './canvasTheme'
 
 /**
  * 그라디언트 설정에서 Konva props로 변환
@@ -207,6 +208,7 @@ export const TextFieldRenderer = memo(function TextFieldRenderer({
 
   return (
     <Group
+      id={`text:${field.id}`}
       onClick={onClick ? handleClick : undefined}
       onTap={onClick ? handleClick : undefined}
       onDblClick={onDoubleClick ? handleDoubleClick : undefined}
@@ -286,7 +288,7 @@ export const TextFieldRenderer = memo(function TextFieldRenderer({
           y={transform.y - transform.height / 2 - 4}
           width={transform.width + 8}
           height={transform.height + 8}
-          stroke="#3B82F6"
+          stroke={CANVAS_THEME.selectStroke}
           strokeWidth={2}
           dash={[4, 2]}
           listening={false}

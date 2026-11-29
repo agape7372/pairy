@@ -1,0 +1,545 @@
+{
+  "id": "versus-card",
+  "name": "라이벌 대결",
+  "description": "사선으로 갈라 맞붙는 둘",
+  "category": "pair",
+  "thumbnail": "/templates/thumbnails/versus-card.webp",
+  "author": "페어리",
+  "version": "3.0.0",
+  "tags": [
+    "라이벌",
+    "친구"
+  ],
+  "canvas": {
+    "width": 1200,
+    "height": 675,
+    "backgroundColor": "#FFF8F1",
+    "pixelRatio": 2
+  },
+  "colors": [
+    {
+      "key": "primaryColor",
+      "label": "A 색",
+      "defaultValue": "#FF9FB1"
+    },
+    {
+      "key": "secondaryColor",
+      "label": "B 색",
+      "defaultValue": "#84E2D0"
+    },
+    {
+      "key": "accentColor",
+      "label": "바탕",
+      "defaultValue": "#FFF8F1"
+    },
+    {
+      "key": "textColor",
+      "label": "글자",
+      "defaultValue": "#2E2226"
+    }
+  ],
+  "layers": {
+    "background": {
+      "type": "solid",
+      "color": "accentColor"
+    },
+    "overlays": [],
+    "slots": [
+      {
+        "id": "slot-a",
+        "name": "A 캐릭터",
+        "dataKey": "characterA",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 506,
+          "height": 675
+        },
+        "mask": {
+          "type": "shape",
+          "shape": "rect"
+        },
+        "imageFit": "cover",
+        "placeholder": "/templates/placeholders/slot-a-3x4.svg",
+        "clickable": true
+      },
+      {
+        "id": "slot-b",
+        "name": "B 캐릭터",
+        "dataKey": "characterB",
+        "transform": {
+          "x": 694,
+          "y": 0,
+          "width": 506,
+          "height": 675
+        },
+        "mask": {
+          "type": "shape",
+          "shape": "rect"
+        },
+        "imageFit": "cover",
+        "placeholder": "/templates/placeholders/slot-b-3x4.svg",
+        "clickable": true
+      }
+    ],
+    "dynamicShapes": [
+      {
+        "id": "band",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 506 0 L 790 0 L 694 675 L 410 675 Z",
+        "fill": "#2E2226"
+      },
+      {
+        "id": "band-lines",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 590 0 L 494 675 M 648 0 L 552 675 M 706 0 L 610 675",
+        "stroke": {
+          "color": "#FFFDFA",
+          "width": 2,
+          "lineCap": "round",
+          "lineJoin": "round"
+        },
+        "opacity": 0.12
+      },
+      {
+        "id": "stripe-a",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 506 0 L 538 0 L 442 675 L 410 675 Z",
+        "fill": "primaryColor"
+      },
+      {
+        "id": "stripe-b",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 758 0 L 790 0 L 694 675 L 662 675 Z",
+        "fill": "secondaryColor"
+      },
+      {
+        "id": "plate-a",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 38 566 L 398 566 L 386 648 L 26 648 Z",
+        "fill": "primaryColor",
+        "stroke": {
+          "color": "textColor",
+          "width": 3,
+          "lineCap": "round",
+          "lineJoin": "round"
+        },
+        "shadow": {
+          "color": "#2E2226",
+          "blur": 0,
+          "offsetX": 0,
+          "offsetY": 6
+        }
+      },
+      {
+        "id": "plate-b",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 814 566 L 1174 566 L 1162 648 L 802 648 Z",
+        "fill": "secondaryColor",
+        "stroke": {
+          "color": "textColor",
+          "width": 3,
+          "lineCap": "round",
+          "lineJoin": "round"
+        },
+        "shadow": {
+          "color": "#2E2226",
+          "blur": 0,
+          "offsetX": 0,
+          "offsetY": 6
+        }
+      },
+      {
+        "id": "bubble-a",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 48 28 H 328 A 20 20 0 0 1 348 48 V 112 A 20 20 0 0 1 328 132 H 272 L 273 158 L 242 132 H 48 A 20 20 0 0 1 28 112 V 48 A 20 20 0 0 1 48 28 Z",
+        "fill": "#FFFDFA",
+        "stroke": {
+          "color": "textColor",
+          "width": 2.5,
+          "lineCap": "round",
+          "lineJoin": "round"
+        },
+        "shadow": {
+          "color": "#2E2226",
+          "blur": 0,
+          "offsetX": 0,
+          "offsetY": 5
+        }
+      },
+      {
+        "id": "bubble-b",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 872 28 H 1152 A 20 20 0 0 1 1172 48 V 112 A 20 20 0 0 1 1152 132 H 958 L 927 158 L 928 132 H 872 A 20 20 0 0 1 852 112 V 48 A 20 20 0 0 1 872 28 Z",
+        "fill": "#FFFDFA",
+        "stroke": {
+          "color": "textColor",
+          "width": 2.5,
+          "lineCap": "round",
+          "lineJoin": "round"
+        },
+        "shadow": {
+          "color": "#2E2226",
+          "blur": 0,
+          "offsetX": 0,
+          "offsetY": 5
+        }
+      },
+      {
+        "id": "topic-pill",
+        "type": "rect",
+        "transform": {
+          "x": 450,
+          "y": 26,
+          "width": 300,
+          "height": 58
+        },
+        "cornerRadius": 29,
+        "fill": "#FFE08A",
+        "stroke": {
+          "color": "textColor",
+          "width": 2.5,
+          "lineCap": "round",
+          "lineJoin": "round"
+        },
+        "shadow": {
+          "color": "#2E2226",
+          "blur": 0,
+          "offsetX": 0,
+          "offsetY": 5
+        }
+      },
+      {
+        "id": "spark-1",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 640 192 Q 643.96 206.04 658 210 Q 643.96 213.96 640 228 Q 636.04 213.96 622 210 Q 636.04 206.04 640 192 Z",
+        "fill": "#FFE08A"
+      },
+      {
+        "id": "spark-2",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 560 458 Q 562.64 467.36 572 470 Q 562.64 472.64 560 482 Q 557.36 472.64 548 470 Q 557.36 467.36 560 458 Z",
+        "fill": "#FFE08A"
+      }
+    ],
+    "texts": [
+      {
+        "id": "topic",
+        "dataKey": "topic",
+        "transform": {
+          "x": 600,
+          "y": 55,
+          "width": 270,
+          "height": 44
+        },
+        "defaultValue": "오늘의 승부",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Jua",
+          "fontSize": 28,
+          "color": "textColor"
+        },
+        "maxLength": 12,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 14,
+          "wordBreak": "keep-all"
+        }
+      },
+      {
+        "id": "vs",
+        "dataKey": "vsMark",
+        "transform": {
+          "x": 588.1,
+          "y": 360.4,
+          "width": 280,
+          "height": 190,
+          "rotation": -8
+        },
+        "defaultValue": "VS",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Jua",
+          "fontSize": 156,
+          "color": "#FFE08A"
+        },
+        "effects": {
+          "shadow": {
+            "color": "#FF9FB1",
+            "blur": 0,
+            "offsetX": 7,
+            "offsetY": 7
+          }
+        }
+      },
+      {
+        "id": "round",
+        "dataKey": "round",
+        "transform": {
+          "x": 556,
+          "y": 634,
+          "width": 220,
+          "height": 28
+        },
+        "defaultValue": "ROUND 1",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Nanum Gothic",
+          "fontSize": 18,
+          "color": "#FFFDFA",
+          "fontWeight": "bold",
+          "letterSpacing": 6
+        }
+      },
+      {
+        "id": "name-a",
+        "dataKey": "nameA",
+        "transform": {
+          "x": 212,
+          "y": 607,
+          "width": 330,
+          "height": 60
+        },
+        "defaultValue": "이름",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Jua",
+          "fontSize": 42,
+          "color": "textColor"
+        },
+        "maxLength": 12,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 18,
+          "wordBreak": "keep-all"
+        }
+      },
+      {
+        "id": "name-b",
+        "dataKey": "nameB",
+        "transform": {
+          "x": 988,
+          "y": 607,
+          "width": 330,
+          "height": 60
+        },
+        "defaultValue": "이름",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Jua",
+          "fontSize": 42,
+          "color": "textColor"
+        },
+        "maxLength": 12,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 18,
+          "wordBreak": "keep-all"
+        }
+      },
+      {
+        "id": "line-a",
+        "dataKey": "lineA",
+        "transform": {
+          "x": 188,
+          "y": 80,
+          "width": 290,
+          "height": 88
+        },
+        "defaultValue": "한마디",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Gaegu",
+          "fontSize": 32,
+          "color": "textColor",
+          "fontWeight": "bold",
+          "lineHeight": 1.15
+        },
+        "maxLength": 24,
+        "multiline": true,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 16,
+          "wordBreak": "keep-all"
+        }
+      },
+      {
+        "id": "line-b",
+        "dataKey": "lineB",
+        "transform": {
+          "x": 1012,
+          "y": 80,
+          "width": 290,
+          "height": 88
+        },
+        "defaultValue": "한마디",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Gaegu",
+          "fontSize": 32,
+          "color": "textColor",
+          "fontWeight": "bold",
+          "lineHeight": 1.15
+        },
+        "maxLength": 24,
+        "multiline": true,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 16,
+          "wordBreak": "keep-all"
+        }
+      }
+    ]
+  },
+  "inputFields": [
+    {
+      "key": "topic",
+      "type": "text",
+      "label": "대결 주제",
+      "placeholder": "오늘의 승부"
+    },
+    {
+      "key": "characterA",
+      "type": "image",
+      "label": "A 그림",
+      "slotId": "slot-a",
+      "required": true
+    },
+    {
+      "key": "nameA",
+      "type": "text",
+      "label": "이름",
+      "placeholder": "이름",
+      "slotId": "slot-a"
+    },
+    {
+      "key": "lineA",
+      "type": "textarea",
+      "label": "한마디",
+      "placeholder": "한마디",
+      "slotId": "slot-a"
+    },
+    {
+      "key": "characterB",
+      "type": "image",
+      "label": "B 그림",
+      "slotId": "slot-b",
+      "required": true
+    },
+    {
+      "key": "nameB",
+      "type": "text",
+      "label": "이름",
+      "placeholder": "이름",
+      "slotId": "slot-b"
+    },
+    {
+      "key": "lineB",
+      "type": "textarea",
+      "label": "한마디",
+      "placeholder": "한마디",
+      "slotId": "slot-b"
+    },
+    {
+      "key": "round",
+      "type": "text",
+      "label": "라운드",
+      "placeholder": "ROUND 1"
+    }
+  ],
+  "fonts": [
+    {
+      "family": "Jua",
+      "weights": [
+        "400"
+      ]
+    },
+    {
+      "family": "Nanum Gothic",
+      "weights": [
+        "700"
+      ]
+    },
+    {
+      "family": "Gaegu",
+      "weights": [
+        "700"
+      ]
+    }
+  ],
+  "exportSettings": {
+    "defaultScale": 2,
+    "formats": [
+      "png",
+      "jpg"
+    ],
+    "quality": 0.92
+  }
+}

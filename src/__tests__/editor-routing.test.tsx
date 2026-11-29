@@ -20,6 +20,7 @@ jest.mock(
 
 import CanvasEditorPage from '@/app/(editor)/canvas-editor/[templateId]/page'
 import EditorPage from '@/app/(editor)/editor/[id]/page'
+import { editorHref } from '@/lib/routes'
 
 describe('editor document routing', () => {
   beforeEach(() => {
@@ -46,20 +47,23 @@ describe('editor document routing', () => {
     )
   })
 
-  it('honors a selected template and assigns a unique draft ID', async () => {
-    const templateId = '22222222-2222-4222-8222-222222222222'
-
+  it('sends unknown legacy IDs to the default built-in template with a fresh draft', async () => {
     await expect(
       EditorPage({
-        params: Promise.resolve({ id: 'new' }),
-        searchParams: Promise.resolve({
-          template: templateId,
-          title: '새 문서',
-        }),
+        params: Promise.resolve({ id: 'whatever' }),
+        searchParams: Promise.resolve({ title: '새 문서' }),
       })
     ).rejects.toThrow(
-      `REDIRECT:/canvas-editor/${templateId}?title=%EC%83%88+%EB%AC%B8%EC%84%9C&draft=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa`
+      'REDIRECT:/canvas-editor/couple-magazine?title=%EC%83%88+%EB%AC%B8%EC%84%9C&draft=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
     )
+  })
+
+  it('builds direct canvas links for the wizard and template pages', () => {
+    expect(editorHref('couple-magazine', { title: '우리 둘', collab: true })).toBe(
+      '/canvas-editor/couple-magazine?title=%EC%9A%B0%EB%A6%AC+%EB%91%98&collab=1'
+    )
+    expect(editorHref('custom-1')).toBe('/canvas-editor/custom-1')
+    expect(editorHref('a b', { work: 'w1' })).toBe('/canvas-editor/a%20b?work=w1')
   })
 
   it('adds a draft ID to direct standalone canvas links', async () => {

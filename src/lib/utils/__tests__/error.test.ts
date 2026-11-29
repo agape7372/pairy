@@ -3,6 +3,7 @@
  */
 
 import { AppError, parseError, getErrorMessage, parseAuthError } from '../error'
+import type { AuthError } from '@supabase/supabase-js'
 
 describe('AppError', () => {
   it('올바른 에러 객체를 생성해야 함', () => {
@@ -25,42 +26,42 @@ describe('AppError', () => {
 describe('parseAuthError', () => {
   it('잘못된 자격 증명 에러를 파싱해야 함', () => {
     const authError = { message: 'Invalid login credentials', status: 400 }
-    const result = parseAuthError(authError as any)
+    const result = parseAuthError(authError as AuthError)
 
     expect(result.code).toBe('AUTH_INVALID_CREDENTIALS')
   })
 
   it('이메일 미확인 에러를 파싱해야 함', () => {
     const authError = { message: 'Email not confirmed', status: 400 }
-    const result = parseAuthError(authError as any)
+    const result = parseAuthError(authError as AuthError)
 
     expect(result.code).toBe('AUTH_EMAIL_NOT_CONFIRMED')
   })
 
   it('이미 등록된 사용자 에러를 파싱해야 함', () => {
     const authError = { message: 'User already registered', status: 400 }
-    const result = parseAuthError(authError as any)
+    const result = parseAuthError(authError as AuthError)
 
     expect(result.code).toBe('AUTH_EMAIL_TAKEN')
   })
 
   it('rate limit 에러를 파싱해야 함', () => {
     const authError = { message: 'Too many requests', status: 429 }
-    const result = parseAuthError(authError as any)
+    const result = parseAuthError(authError as AuthError)
 
     expect(result.code).toBe('AUTH_RATE_LIMITED')
   })
 
   it('세션 만료 에러를 파싱해야 함', () => {
     const authError = { message: 'Session expired', status: 401 }
-    const result = parseAuthError(authError as any)
+    const result = parseAuthError(authError as AuthError)
 
     expect(result.code).toBe('AUTH_SESSION_EXPIRED')
   })
 
   it('알 수 없는 에러는 UNKNOWN_ERROR로 파싱해야 함', () => {
     const authError = { message: 'Some unknown error', status: 500 }
-    const result = parseAuthError(authError as any)
+    const result = parseAuthError(authError as AuthError)
 
     expect(result.code).toBe('UNKNOWN_ERROR')
   })

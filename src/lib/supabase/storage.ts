@@ -69,7 +69,7 @@ export async function uploadEditorImage(
     return {
       url: null,
       path: null,
-      error: new Error('에디터 이미지 저장소를 사용할 수 없습니다.'),
+      error: new Error('그림을 올리지 못했어요. 다시 시도해 주세요'),
     }
   }
 
@@ -78,7 +78,7 @@ export async function uploadEditorImage(
     return {
       url: null,
       path: null,
-      error: new Error('지원하지 않는 이미지 형식입니다.'),
+      error: new Error('지원하지 않는 그림 형식이에요'),
     }
   }
 
@@ -86,7 +86,7 @@ export async function uploadEditorImage(
     return {
       url: null,
       path: null,
-      error: new Error('이미지 파일은 10MB 이하여야 합니다.'),
+      error: new Error('10MB 이하 그림만 올릴 수 있어요'),
     }
   }
 
@@ -94,7 +94,7 @@ export async function uploadEditorImage(
     return {
       url: null,
       path: null,
-      error: new Error('유효하지 않은 사용자 경로입니다.'),
+      error: new Error('그림을 올리지 못했어요. 다시 시도해 주세요'),
     }
   }
 
@@ -131,7 +131,7 @@ export async function uploadEditorImage(
       error:
         error instanceof Error
           ? error
-          : new Error('에디터 이미지 업로드에 실패했습니다.'),
+          : new Error('그림을 올리지 못했어요. 다시 시도해 주세요'),
     }
   }
 }
@@ -170,13 +170,13 @@ export async function uploadFile(options: UploadOptions): Promise<UploadResult> 
     const allowedExts = ['jpg', 'jpeg', 'png', 'gif', 'webp']
 
     if (!fileExt || !allowedExts.includes(fileExt)) {
-      throw new Error('지원하지 않는 파일 형식입니다. (jpg, png, gif, webp만 가능)')
+      throw new Error('jpg · png · gif · webp 그림만 올릴 수 있어요')
     }
 
     // 파일 크기 확인 (5MB)
     const maxSize = 5 * 1024 * 1024
     if (file.size > maxSize) {
-      throw new Error('파일 크기는 5MB 이하여야 합니다.')
+      throw new Error('5MB 이하 그림만 올릴 수 있어요')
     }
 
     // 업로드
@@ -198,7 +198,7 @@ export async function uploadFile(options: UploadOptions): Promise<UploadResult> 
   } catch (err) {
     return {
       url: null,
-      error: err instanceof Error ? err : new Error('업로드에 실패했습니다.'),
+      error: err instanceof Error ? err : new Error('올리지 못했어요. 다시 시도해 주세요'),
     }
   }
 }

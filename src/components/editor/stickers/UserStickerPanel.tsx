@@ -17,13 +17,13 @@ import {
   Plus,
   X,
   FolderHeart,
-  Loader2,
   AlertCircle,
   CheckCircle,
   Upload,
   ImageIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils/cn'
+import { PairDots } from '@/components/ui/pair-dots'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useUserStickers, type UploadStatus } from '@/hooks/useUserStickers'
 import {
@@ -130,10 +130,9 @@ const UploadZone = memo(function UploadZone({
 
       if (disabled) return
 
+      // 형식 · 크기 검사와 안내는 onUpload(서비스 validateFile) 한 곳에서
       const file = e.dataTransfer.files[0]
-      if (file && file.type.startsWith('image/')) {
-        onUpload(file)
-      }
+      if (file) onUpload(file)
     },
     [disabled, onUpload]
   )
@@ -155,11 +154,11 @@ const UploadZone = memo(function UploadZone({
       case 'validating':
       case 'compressing':
       case 'saving':
-        return <Loader2 className="w-5 h-5 animate-spin" />
+        return <PairDots size="sm" label="올리는 중" />
       case 'success':
-        return <CheckCircle className="w-5 h-5 text-green-500" />
+        return <CheckCircle className="w-5 h-5 text-success" />
       case 'error':
-        return <AlertCircle className="w-5 h-5 text-red-500" />
+        return <AlertCircle className="w-5 h-5 text-error-dark" />
       default:
         return <Plus className="w-5 h-5" />
     }
@@ -169,17 +168,17 @@ const UploadZone = memo(function UploadZone({
   const statusText = useMemo(() => {
     switch (uploadStatus) {
       case 'validating':
-        return '파일 확인 중...'
+        return '파일 확인 중'
       case 'compressing':
-        return '이미지 최적화 중...'
+        return '그림 줄이는 중'
       case 'saving':
-        return '저장 중...'
+        return '저장 중'
       case 'success':
-        return '업로드 완료!'
+        return '올렸어요'
       case 'error':
-        return '업로드 실패'
+        return '올리지 못했어요'
       default:
-        return disabled ? '저장 공간 부족' : '스티커 추가'
+        return disabled ? '자리가 없어요' : '스티커 추가'
     }
   }, [uploadStatus, disabled])
 
@@ -194,7 +193,7 @@ const UploadZone = memo(function UploadZone({
         accept={USER_STICKER_LIMITS.ALLOWED_MIME_TYPES.join(',')}
         onChange={handleFileChange}
         className="hidden"
-        aria-label="스티커 이미지 업로드"
+        aria-label="스티커 그림 올리기"
         disabled={disabled || isUploading}
       />
 
@@ -208,14 +207,14 @@ const UploadZone = memo(function UploadZone({
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
         className={cn(
-          'relative flex items-center justify-center gap-2 px-4 py-3 rounded-xl border-2 border-dashed transition-all duration-200',
-          'focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 focus-visible:ring-offset-2',
-          isDragging && 'border-primary-400 bg-primary-50 scale-[1.02]',
+          'relative flex items-center justify-center gap-2 px-4 py-3 rounded-xl border-2 border-dashed transition-colors duration-200',
+          'focus:outline-none focus-visible:ring-2 focus-visible:ring-outline focus-visible:ring-offset-2',
+          isDragging && 'border-outline bg-paper-sunk',
           disabled
-            ? 'border-gray-200 bg-gray-50 text-gray-400 cursor-not-allowed'
+            ? 'border-line bg-paper-sunk text-ink-faint cursor-not-allowed'
             : isUploading
-            ? 'border-primary-300 bg-primary-50 text-primary-600 cursor-wait'
-            : 'border-gray-300 bg-white text-gray-700 hover:border-primary-300 hover:bg-primary-50 cursor-pointer'
+            ? 'border-outline bg-paper-sunk text-ink cursor-wait'
+            : 'border-line bg-card text-ink hover:border-outline hover:bg-paper-sunk cursor-pointer'
         )}
         aria-disabled={disabled || isUploading}
         aria-busy={isUploading}
@@ -225,9 +224,9 @@ const UploadZone = memo(function UploadZone({
 
         {/* 진행률 바 */}
         {isUploading && (
-          <div className="absolute bottom-0 left-0 right-0 h-1 bg-gray-200 rounded-b-lg overflow-hidden">
+          <div className="absolute bottom-0 left-0 right-0 h-1 bg-line rounded-b-lg overflow-hidden">
             <div
-              className="h-full bg-primary-400 transition-all duration-300 ease-out"
+              className="h-full bg-sticker-pink transition-[width] duration-300 ease-out"
               style={{ width: `${uploadProgress}%` }}
             />
           </div>
@@ -235,11 +234,11 @@ const UploadZone = memo(function UploadZone({
       </div>
 
       {/* 용량 정보 */}
-      <div className="flex items-center justify-between text-xs text-gray-500">
+      <div className="flex items-center justify-between text-xs text-ink-soft">
         <span>
           {currentCount}/{maxSlots}개
           {remainingSlots <= 5 && remainingSlots > 0 && (
-            <span className="text-amber-500 ml-1">({remainingSlots}개 남음)</span>
+            <span className="text-ink-soft ml-1">({remainingSlots}개 남음)</span>
           )}
         </span>
         <span>{formatFileSize(totalSize)}</span>
@@ -265,7 +264,6 @@ const StickerItem = memo(function StickerItem({
   onDelete,
   index,
 }: StickerItemProps) {
-  const [isHovered, setIsHovered] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   const [imageError, setImageError] = useState(false)
 
@@ -281,49 +279,34 @@ const StickerItem = memo(function StickerItem({
     [onDelete]
   )
 
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault()
-        onAdd()
-      } else if (e.key === 'Delete' || e.key === 'Backspace') {
-        e.preventDefault()
-        handleDelete(e as unknown as React.MouseEvent)
-      }
-    },
-    [onAdd, handleDelete]
-  )
-
   return (
     <div
       className={cn(
         'relative group aspect-square',
-        'transform transition-all duration-200',
-        isDeleting && 'scale-0 opacity-0'
+        'transition-opacity duration-200',
+        isDeleting && 'opacity-0'
       )}
       style={{ animationDelay: `${index * 30}ms` }}
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
     >
-      {/* 스티커 버튼 */}
+      {/* 스티커 버튼 — Delete 는 여기서 받지 않는다(붙인 직후 누르면 캔버스의 스티커가 지워져야 한다. 보관함에서 지우기는 옆 단추) */}
       <button
         type="button"
         onClick={onAdd}
-        onKeyDown={handleKeyDown}
         className={cn(
           'w-full h-full flex items-center justify-center',
-          'bg-gray-50 rounded-xl border border-gray-200 overflow-hidden',
-          'transition-all duration-200',
-          'hover:bg-primary-50 hover:border-primary-300 hover:shadow-sm',
-          'focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 focus-visible:ring-offset-1',
+          'bg-paper-sunk rounded-xl border border-line overflow-hidden',
+          'transition-[border-color,box-shadow,transform] duration-200',
+          'hover:bg-paper-sunk hover:border-outline hover:shadow-sm',
+          'focus:outline-none focus-visible:ring-2 focus-visible:ring-outline focus-visible:ring-offset-1',
           'active:scale-95'
         )}
         title={`${sticker.name} 추가`}
         aria-label={`${sticker.name} 스티커를 캔버스에 추가`}
       >
         {imageError ? (
-          <ImageIcon className="w-8 h-8 text-gray-300" />
+          <ImageIcon className="w-8 h-8 text-ink-faint" />
         ) : (
+          // eslint-disable-next-line @next/next/no-img-element -- 브라우저에 저장한 스티커(data URL)
           <img
             src={sticker.thumbnailUrl || sticker.imageUrl}
             alt={sticker.name}
@@ -340,23 +323,22 @@ const StickerItem = memo(function StickerItem({
         onClick={handleDelete}
         className={cn(
           'absolute -top-1.5 -right-1.5 w-6 h-6',
-          'bg-red-500 text-white rounded-full shadow-md',
+          "before:absolute before:-inset-2.5 before:content-['']",
+          'bg-card text-ink border-[1.5px] border-outline rounded-full',
           'flex items-center justify-center',
-          'transition-all duration-200',
-          'hover:bg-red-600 hover:scale-110',
-          'focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400 focus-visible:ring-offset-1',
-          isHovered ? 'opacity-100 scale-100' : 'opacity-0 scale-75',
-          'group-focus-within:opacity-100 group-focus-within:scale-100'
+          'transition-colors duration-150',
+          'hover:bg-paper-sunk',
+          'focus:outline-none focus-visible:ring-2 focus-visible:ring-outline focus-visible:ring-offset-1'
         )}
-        title="삭제"
-        aria-label={`${sticker.name} 스티커 삭제`}
+        title="지우기"
+        aria-label={`${sticker.name} 스티커 지우기`}
       >
         <X className="w-3.5 h-3.5" />
       </button>
 
       {/* 사용 횟수 배지 */}
       {sticker.useCount > 0 && (
-        <div className="absolute bottom-1 right-1 px-1.5 py-0.5 bg-black/60 text-white text-[10px] rounded-full">
+        <div className="absolute bottom-1 right-1 px-1.5 py-0.5 bg-[rgb(46_34_38/0.7)] text-paper text-[10px] rounded-full">
           {sticker.useCount}
         </div>
       )}
@@ -375,11 +357,11 @@ interface EmptyStateProps {
 const EmptyState = memo(function EmptyState({ onUploadClick }: EmptyStateProps) {
   return (
     <div className="flex flex-col items-center justify-center py-8 text-center">
-      <div className="w-16 h-16 mb-4 rounded-full bg-primary-50 flex items-center justify-center">
-        <FolderHeart className="w-8 h-8 text-primary-400" />
+      <div className="w-16 h-16 mb-4 rounded-full bg-paper-sunk flex items-center justify-center">
+        <FolderHeart className="w-8 h-8 text-ink-soft" />
       </div>
-      <p className="text-gray-600 font-medium mb-1">나만의 스티커를 추가해보세요!</p>
-      <p className="text-gray-400 text-sm mb-4">
+      <p className="text-ink-soft font-medium mb-1">스티커가 없어요</p>
+      <p className="text-ink-faint text-sm mb-4">
         PNG, JPG, GIF, WEBP 지원 (최대 {formatFileSize(USER_STICKER_LIMITS.MAX_FILE_SIZE)})
       </p>
       <button
@@ -387,15 +369,15 @@ const EmptyState = memo(function EmptyState({ onUploadClick }: EmptyStateProps) 
         onClick={onUploadClick}
         className={cn(
           'flex items-center gap-2 px-4 py-2.5 rounded-xl',
-          'bg-primary-400 text-white font-medium',
-          'transition-all duration-200',
-          'hover:bg-primary-500 hover:shadow-md',
-          'focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 focus-visible:ring-offset-2',
+          'bg-sticker-pink text-on-sticker font-bold border-[1.5px] border-outline',
+          'transition-[box-shadow,transform] duration-200',
+          'hover:shadow-sticker-sm',
+          'focus:outline-none focus-visible:ring-2 focus-visible:ring-outline focus-visible:ring-offset-2',
           'active:scale-95'
         )}
       >
         <Upload className="w-4 h-4" />
-        첫 스티커 업로드하기
+        스티커 올리기
       </button>
     </div>
   )
@@ -415,8 +397,8 @@ const ErrorBanner = memo(function ErrorBanner({ message, onDismiss }: ErrorBanne
     <div
       className={cn(
         'flex items-center gap-2 px-3 py-2 rounded-lg',
-        'bg-red-50 text-red-600 text-sm',
-        'animate-in slide-in-from-top-2 duration-200'
+        'bg-error-light text-error-dark text-sm',
+        'animate-paper-in'
       )}
       role="alert"
     >
@@ -425,8 +407,8 @@ const ErrorBanner = memo(function ErrorBanner({ message, onDismiss }: ErrorBanne
       <button
         type="button"
         onClick={onDismiss}
-        className="p-0.5 rounded hover:bg-red-100 transition-colors"
-        aria-label="에러 메시지 닫기"
+        className="p-0.5 rounded hover:bg-card transition-colors"
+        aria-label="닫기"
       >
         <X className="w-4 h-4" />
       </button>
@@ -544,11 +526,10 @@ export const UserStickerPanel = memo(function UserStickerPanel({
 
       {/* 프리미엄 업그레이드 안내 */}
       {!isPremium && stickers.length >= USER_STICKER_LIMITS.FREE_MAX_COUNT * 0.8 && (
-        <div className="bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 rounded-xl px-4 py-3">
-          <p className="text-amber-800 text-sm">
-            <span className="font-medium">프리미엄</span>으로 업그레이드하면{' '}
-            <span className="font-medium">{USER_STICKER_LIMITS.PREMIUM_MAX_COUNT}개</span>까지
-            저장할 수 있어요!
+        <div className="bg-paper-sunk border-[1.5px] border-line rounded-xl px-4 py-3">
+          <p className="text-ink-soft text-sm">
+            <span className="font-medium text-ink">프리미엄</span>은{' '}
+            {USER_STICKER_LIMITS.PREMIUM_MAX_COUNT}개까지
           </p>
         </div>
       )}

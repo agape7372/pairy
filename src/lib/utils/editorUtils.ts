@@ -226,10 +226,10 @@ function blobToDataUrl(blob: Blob): Promise<string> {
       if (typeof reader.result === 'string') {
         resolve(reader.result)
       } else {
-        reject(new Error('이미지를 직렬화할 수 없습니다'))
+        reject(new Error('그림을 저장하지 못했어요. 다시 시도해 주세요'))
       }
     }
-    reader.onerror = () => reject(reader.error || new Error('이미지를 읽을 수 없습니다'))
+    reader.onerror = () => reject(reader.error || new Error('그림을 읽지 못했어요. 다시 시도해 주세요'))
     reader.readAsDataURL(blob)
   })
 }
@@ -240,7 +240,7 @@ export async function makeUrlDurable(url: string): Promise<string> {
 
   const response = await fetch(url)
   if (!response.ok) {
-    throw new Error('임시 이미지를 읽을 수 없습니다')
+    throw new Error('그림을 읽지 못했어요. 다시 시도해 주세요')
   }
   return blobToDataUrl(await response.blob())
 }
@@ -348,7 +348,7 @@ export function parseWorkEditorData(
   title: string
 ): WorkEditorDataParseResult {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return { success: false, error: '저장된 작업 데이터 형식이 올바르지 않습니다' }
+    return { success: false, error: '저장된 작업을 열지 못했어요' }
   }
 
   const record = value as Record<string, unknown>
@@ -369,7 +369,7 @@ export function parseWorkEditorData(
 
   if (hasCanvasDocumentFields) {
     if (record.version !== undefined && record.version !== 2) {
-      return { success: false, error: '지원하지 않는 작업 데이터 버전입니다' }
+      return { success: false, error: '저장된 작업을 열지 못했어요' }
     }
 
     const candidate: AutoSaveData = {
@@ -388,7 +388,7 @@ export function parseWorkEditorData(
     }
 
     if (!validateAutoSaveData(candidate)) {
-      return { success: false, error: '저장된 작업 데이터가 손상되었습니다' }
+      return { success: false, error: '저장된 작업을 열지 못했어요' }
     }
     return { success: true, data: candidate }
   }
@@ -398,12 +398,12 @@ export function parseWorkEditorData(
     const images: ImageData = {}
     for (const item of record.slots) {
       if (!item || typeof item !== 'object' || Array.isArray(item)) {
-        return { success: false, error: '저장된 슬롯 데이터가 손상되었습니다' }
+        return { success: false, error: '저장된 작업을 열지 못했어요' }
       }
 
       const slotRecord = item as Record<string, unknown>
       if (typeof slotRecord.id !== 'string' || typeof slotRecord.image !== 'string') {
-        return { success: false, error: '저장된 슬롯 데이터가 손상되었습니다' }
+        return { success: false, error: '저장된 작업을 열지 못했어요' }
       }
 
       const slot = config.layers.slots.find(
@@ -426,7 +426,7 @@ export function parseWorkEditorData(
     }
   }
 
-  return { success: false, error: '지원하지 않는 작업 데이터 형식입니다' }
+  return { success: false, error: '저장된 작업을 열지 못했어요' }
 }
 
 // ============================================
@@ -458,7 +458,7 @@ export function safeGetAutoSaveData(key: string): StorageResult<AutoSaveData | n
       localStorage.removeItem(key)
       return {
         success: false,
-        error: { type: 'parse_error', message: '저장된 데이터가 손상되었습니다' }
+        error: { type: 'parse_error', message: '저장된 작업을 열지 못했어요' }
       }
     }
 
@@ -468,7 +468,7 @@ export function safeGetAutoSaveData(key: string): StorageResult<AutoSaveData | n
       localStorage.removeItem(key)
       return {
         success: false,
-        error: { type: 'validation_error', message: '저장된 데이터 형식이 유효하지 않습니다' }
+        error: { type: 'validation_error', message: '저장된 작업을 열지 못했어요' }
       }
     }
 
@@ -479,13 +479,13 @@ export function safeGetAutoSaveData(key: string): StorageResult<AutoSaveData | n
     if (e instanceof DOMException && e.name === 'SecurityError') {
       return {
         success: false,
-        error: { type: 'security_error', message: '브라우저 보안 설정으로 저장소에 접근할 수 없습니다' }
+        error: { type: 'security_error', message: '이 브라우저에 저장할 수 없어요' }
       }
     }
 
     return {
       success: false,
-      error: { type: 'unknown', message: e instanceof Error ? e.message : '알 수 없는 오류' }
+      error: { type: 'unknown', message: e instanceof Error ? e.message : '처리하지 못했어요. 다시 시도해 주세요' }
     }
   }
 }
@@ -499,7 +499,7 @@ export function safeSetAutoSaveData(key: string, data: AutoSaveData): StorageRes
     if (typeof window === 'undefined' || !window.localStorage) {
       return {
         success: false,
-        error: { type: 'security_error', message: '저장소를 사용할 수 없습니다' }
+        error: { type: 'security_error', message: '이 브라우저에 저장할 수 없어요' }
       }
     }
 
@@ -510,23 +510,28 @@ export function safeSetAutoSaveData(key: string, data: AutoSaveData): StorageRes
 
   } catch (e) {
     if (e instanceof DOMException) {
-      if (e.name === 'QuotaExceededError') {
+      // Firefox 는 NS_ERROR_DOM_QUOTA_REACHED, 옛 Safari 는 code 22 로만 알린다.
+      if (
+        e.name === 'QuotaExceededError' ||
+        e.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+        e.code === 22
+      ) {
         return {
           success: false,
-          error: { type: 'quota_exceeded', message: '저장 공간이 부족합니다. 오래된 데이터를 정리해주세요.' }
+          error: { type: 'quota_exceeded', message: '저장 공간이 부족해요' }
         }
       }
       if (e.name === 'SecurityError') {
         return {
           success: false,
-          error: { type: 'security_error', message: '브라우저 보안 설정으로 저장할 수 없습니다' }
+          error: { type: 'security_error', message: '이 브라우저에 저장할 수 없어요' }
         }
       }
     }
 
     return {
       success: false,
-      error: { type: 'unknown', message: e instanceof Error ? e.message : '저장 실패' }
+      error: { type: 'unknown', message: e instanceof Error ? e.message : '저장하지 못했어요. 다시 시도해 주세요' }
     }
   }
 }
@@ -700,7 +705,7 @@ export function loadImage(
 
     const timeoutId = setTimeout(() => {
       img.src = '' // 로드 취소
-      reject(new Error('이미지 로드 시간 초과'))
+      reject(new Error('그림을 불러오지 못했어요. 다시 시도해 주세요'))
     }, timeout)
 
     img.onload = () => {
@@ -710,7 +715,7 @@ export function loadImage(
 
     img.onerror = () => {
       clearTimeout(timeoutId)
-      reject(new Error(`이미지를 불러올 수 없습니다: ${src}`))
+      reject(new Error('그림을 불러오지 못했어요. 다시 시도해 주세요'))
     }
 
     img.src = src
@@ -803,15 +808,15 @@ export function createFocusTrap(container: HTMLElement): {
 export function getStorageErrorMessage(error: StorageError): string {
   switch (error.type) {
     case 'quota_exceeded':
-      return '저장 공간이 부족합니다. 브라우저의 사이트 데이터를 정리하거나 다른 작업을 삭제해주세요.'
+      return '저장 공간이 부족해요'
     case 'security_error':
-      return '프라이빗 브라우징 모드에서는 저장 기능을 사용할 수 없습니다.'
+      return '이 브라우저에 저장할 수 없어요'
     case 'parse_error':
-      return '저장된 데이터가 손상되어 복구할 수 없습니다.'
+      return '저장된 작업을 열지 못했어요'
     case 'validation_error':
-      return error.details || '저장된 데이터 형식이 올바르지 않습니다.'
+      return '저장된 작업을 열지 못했어요'
     case 'unknown':
     default:
-      return error.message || '알 수 없는 오류가 발생했습니다.'
+      return '처리하지 못했어요. 다시 시도해 주세요'
   }
 }

@@ -34,8 +34,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
   const work = await fetchSharedWorkForOg(shareId)
 
-  const title = work?.title ? `${work.title} | Pairy` : '공유된 작품 | Pairy'
-  const description = 'Pairy에서 만든 아름다운 커플 프로필을 확인해보세요!'
+  const title = work?.title ? `${work.title} | pairy` : '공유된 작품 | pairy'
+  const description = '페어리에서 같이 채운 페어틀'
   const imageUrl = work?.og_image_url || work?.thumbnail_url || `${SITE_URL}/og-default.png`
 
   return {
@@ -46,13 +46,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       description,
       type: 'website',
       url: `${SITE_URL}/share/${shareId}`,
-      siteName: 'Pairy',
+      siteName: 'pairy',
       images: [
         {
           url: imageUrl,
           width: 1200,
           height: 630,
-          alt: work?.title || 'Pairy 공유 작품',
+          alt: work?.title || '페어리 공유 작품',
         },
       ],
     },

@@ -2,7 +2,6 @@
 
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { IS_DEMO_MODE } from '@/lib/supabase/client'
 
 // 가격 유형
 export type PricingType = 'free' | 'credit' | 'paid'
@@ -118,44 +117,10 @@ const initialState = {
   },
 }
 
-// 데모용 샘플 판매 데이터
-const generateDemoSales = (): Sale[] => {
-  const now = new Date()
-  const sales: Sale[] = []
-
-  // 최근 6개월 샘플 데이터
-  for (let i = 0; i < 6; i++) {
-    const month = new Date(now.getFullYear(), now.getMonth() - i, 1)
-    const salesCount = Math.floor(Math.random() * 10) + 3
-
-    for (let j = 0; j < salesCount; j++) {
-      const day = Math.floor(Math.random() * 28) + 1
-      const saleDate = new Date(month.getFullYear(), month.getMonth(), day)
-      const amount = [500, 1000, 1500, 2000, 3000][Math.floor(Math.random() * 5)]
-      const commission = amount * COMMISSION_RATE
-
-      sales.push({
-        id: `demo-sale-${i}-${j}`,
-        templateId: `template-${j % 8 + 1}`,
-        templateTitle: ['커플 케미 테스트', '우정 테스트', 'MBTI 궁합', '취향 저격 틀'][j % 4],
-        buyerId: `buyer-${j}`,
-        buyerName: ['익명', '딸기우유', '민트초코', '바닐라'][j % 4],
-        amount,
-        commission,
-        netAmount: amount - commission,
-        soldAt: saleDate.toISOString(),
-      })
-    }
-  }
-
-  return sales.sort((a, b) => new Date(b.soldAt).getTime() - new Date(a.soldAt).getTime())
-}
-
 export const useMarketplaceStore = create<MarketplaceState>()(
   persist(
     (set, get) => ({
       ...initialState,
-      // 데모용 초기 데이터 - 빈 배열로 시작, persist 또는 onRehydrateStorage에서 설정
       sales: [],
 
       purchaseTemplate: (template) => {
@@ -232,7 +197,7 @@ export const useMarketplaceStore = create<MarketplaceState>()(
 
         return {
           totalEarnings,
-          pendingPayout: totalEarnings * 0.3, // 데모: 30%가 미정산
+          pendingPayout: totalEarnings,
           thisMonthEarnings,
           totalSales: sales.length,
           thisMonthSales: thisMonthSales.length,
@@ -288,12 +253,9 @@ export const useMarketplaceStore = create<MarketplaceState>()(
           bankInfo: { bankName: '', accountNumber: '', accountHolder: '' }, // 마스킹 처리
         })),
       }),
-      // 초기 로드 시 데모 데이터 설정 (C-4: 프로덕션에서는 절대 조작 매출 생성 금지)
+      // 예전 판이 지어 넣은 판매(demo-sale-*)는 걷어 낸다. 지어낸 매출은 만들지 않는다(C-4).
       onRehydrateStorage: () => (state) => {
-        // 데모 모드에서만, persist된 sales가 비어있으면 데모 데이터 생성
-        if (IS_DEMO_MODE && state && state.sales.length === 0) {
-          state.sales = generateDemoSales()
-        }
+        if (state) state.sales = state.sales.filter((s) => !s.id.startsWith('demo-sale-'))
       },
     }
   )

@@ -14,6 +14,7 @@ import { nanoid } from 'nanoid'
 import { createClient, IS_DEMO_MODE } from '@/lib/supabase/client'
 import type { Database } from '@/types/database.types'
 import type { CollabUser, EditingZone } from '@/lib/collab/types'
+import { getGuestIdentity } from '@/lib/auth/guest'
 
 // ============================================
 // Types
@@ -49,31 +50,20 @@ export interface SessionParticipant {
   isOnline: boolean
 }
 
-// Participant 타입 (CollabPanel 호환성)
-export interface Participant {
-  user_id: string
-  nickname: string
-  avatar_url?: string
-  is_online: boolean
-  role: 'host' | 'guest'
-  cursor?: { x: number; y: number }
-}
-
-// SessionParticipant -> Participant 변환
-export function toParticipant(sp: SessionParticipant): Participant {
+/** 브라우저 모드: 참가자 한 명의 접속 표시만 바꾼 세션 */
+function withOnline(sess: CollabSession, userId: string, isOnline: boolean): CollabSession {
   return {
-    user_id: sp.userId,
-    nickname: sp.userName,
-    avatar_url: sp.userAvatar,
-    is_online: sp.isOnline,
-    role: sp.isHost ? 'host' : 'guest',
-    cursor: undefined,
+    ...sess,
+    participants: sess.participants.map((p) =>
+      p.userId === userId ? { ...p, isOnline } : p
+    ),
   }
 }
 
 // 세션 호환성 속성 보장
 function ensureCompatibility(session: Partial<CollabSession>): CollabSession {
   return {
+    participants: [],
     ...session,
     realtimeKey: session.realtimeKey || session.id || 'demo-session',
     invite_code: session.invite_code || session.inviteCode || '',
@@ -189,10 +179,7 @@ function getUserColor(userId: string): string {
 // 서버 행 ↔ 훅 뷰모델 매핑 (프로덕션)
 // ============================================
 
-type DbCollabSession = Database['public']['Tables']['collab_sessions']['Row'] & {
-  /** migration 적용 전 타입과의 호환을 위해 optional 로 유지한다. */
-  realtime_key?: string | null
-}
+type DbCollabSession = Database['public']['Tables']['collab_sessions']['Row']
 
 /** participants JSONB 항목 (join_collab_session RPC 가 기록하는 형태) */
 interface DbParticipant {
@@ -299,11 +286,11 @@ function toDbParticipant(sp: SessionParticipant): DbParticipant {
 
 /** RPC 예외 메시지 → 사용자 메시지 */
 function mapRpcError(message: string | undefined): string {
-  if (!message) return '세션 참가 중 오류가 발생했습니다'
-  if (message.includes('SESSION_NOT_FOUND')) return '세션을 찾을 수 없습니다'
-  if (message.includes('SESSION_FULL')) return '세션이 가득 찼습니다'
-  if (message.includes('AUTH_REQUIRED')) return '로그인이 필요합니다'
-  return '세션 참가 중 오류가 발생했습니다'
+  if (!message) return '참가하지 못했어요. 다시 시도해 주세요'
+  if (message.includes('SESSION_NOT_FOUND')) return '초대를 찾지 못했어요'
+  if (message.includes('SESSION_FULL')) return '자리가 다 찼어요'
+  if (message.includes('AUTH_REQUIRED')) return '로그인해 주세요'
+  return '참가하지 못했어요. 다시 시도해 주세요'
 }
 
 // ============================================
@@ -461,7 +448,22 @@ export function useCollabSession(
     if (IS_DEMO_MODE) {
       // 만료 확인
       if (parsed.expiresAt && parsed.expiresAt > Date.now() && parsed.status !== 'expired') {
-        setSession(ensureCompatibility(parsed))
+        const restored = ensureCompatibility(parsed)
+        // 이 탭의 손님이 참가자면(참가 직후 에디터로 넘어옴 · 새로 고침) 그 자리로 돌아온다.
+        const guestId = getGuestIdentity()?.id
+        const mine = guestId
+          ? restored.participants.find((p) => p.userId === guestId)
+          : undefined
+        if (guestId && mine) {
+          setLocalUserId(guestId)
+          if (!mine.isOnline) {
+            const back = withOnline(restored, guestId, true)
+            setSession(back)
+            saveSession(back)
+            return
+          }
+        }
+        setSession(restored)
       } else {
         removeCachedCollabSession(parsed.id)
       }
@@ -474,7 +476,23 @@ export function useCollabSession(
       return
     }
     setBootstrapSessionId(parsed.id)
-  }, [expectedSessionId])
+  }, [expectedSessionId, saveSession])
+
+  // 브라우저 모드: 탭을 닫거나 떠나면 접속 끊김으로 표시한다(유령 참가자 방지 — 빈자리는 다음 참가자가 쓴다).
+  // 서버가 있는 길은 Realtime presence 와 leave RPC 가 맡는다.
+  useEffect(() => {
+    if (!IS_DEMO_MODE || !session || !localUserId) return
+    const handlePageHide = () => {
+      let latest = session
+      try {
+        const raw = localStorage.getItem(getScopedSessionStorageKey(session.id))
+        if (raw) latest = ensureCompatibility(JSON.parse(raw))
+      } catch { /* 메모리 세션으로 */ }
+      saveSession(withOnline(latest, localUserId, false))
+    }
+    window.addEventListener('pagehide', handlePageHide)
+    return () => window.removeEventListener('pagehide', handlePageHide)
+  }, [session, localUserId, saveSession])
 
   const sessionId = session?.id
   const revalidationSessionId =
@@ -639,7 +657,7 @@ export function useCollabSession(
       const supabase = createClient()
       const { data: { user: authUser } } = await supabase.auth.getUser()
       if (!authUser) {
-        setError('로그인이 필요합니다')
+        setError('로그인해 주세요')
         throw new Error('AUTH_REQUIRED')
       }
 
@@ -671,7 +689,7 @@ export function useCollabSession(
         .single()
 
       if (insertError || !row) {
-        setError('세션 생성에 실패했습니다')
+        setError('같이 채우기를 시작하지 못했어요. 다시 시도해 주세요')
         throw new Error(insertError?.message ?? 'CREATE_FAILED')
       }
 
@@ -736,7 +754,7 @@ export function useCollabSession(
         const supabase = createClient()
         const { data: { user: authUser } } = await supabase.auth.getUser()
         if (!authUser) {
-          setError('로그인이 필요합니다')
+          setError('로그인해 주세요')
           return false
         }
 
@@ -762,33 +780,39 @@ export function useCollabSession(
       // 데모: 로컬 스토리지에서 조회 (같은 브라우저 테스트용)
       const stored = localStorage.getItem(SESSION_STORAGE_KEY)
       if (!stored) {
-        setError('세션을 찾을 수 없습니다')
+        setError('초대를 찾지 못했어요')
         return false
       }
 
       const existingSession = ensureCompatibility(JSON.parse(stored))
 
       if (existingSession.inviteCode !== inviteCode.toUpperCase()) {
-        setError('잘못된 초대 코드입니다')
+        setError('초대 코드가 맞지 않아요')
         return false
       }
 
       if (existingSession.status === 'expired' || existingSession.expiresAt < Date.now()) {
-        setError('만료된 세션입니다')
+        setError('지난 초대예요')
         return false
       }
 
-      if (existingSession.participants.length >= existingSession.maxParticipants) {
-        setError('세션이 가득 찼습니다')
-        return false
-      }
-
-      // 이미 참가 중인지 확인
+      // 이미 참가 중인지 확인 (새로 고침 · 다시 열기) — 접속 표시만 되살린다
       const alreadyJoined = existingSession.participants.some(p => p.userId === user.id)
       if (alreadyJoined) {
-        setSession(existingSession)
+        const back = withOnline(existingSession, user.id, true)
+        setSession(back)
         setLocalUserId(user.id)
+        saveSession(back)
         return true
+      }
+
+      // 떠난(탭을 닫은) 손님 자리는 비운다. 호스트 자리는 남긴다.
+      const seated = existingSession.participants.filter(
+        (p) => p.isHost || p.isOnline !== false
+      )
+      if (seated.length >= existingSession.maxParticipants) {
+        setError('자리가 다 찼어요')
+        return false
       }
 
       // 새 참가자 추가
@@ -805,7 +829,7 @@ export function useCollabSession(
 
       const updatedSession: CollabSession = {
         ...existingSession,
-        participants: [...existingSession.participants, newParticipant],
+        participants: [...seated, newParticipant],
         status: 'active',
       }
 
@@ -815,7 +839,7 @@ export function useCollabSession(
 
       return true
     } catch (err) {
-      setError('세션 참가 중 오류가 발생했습니다')
+      setError('참가하지 못했어요. 다시 시도해 주세요')
       console.error('Join session error:', err)
       return false
     } finally {
@@ -902,7 +926,7 @@ export function useCollabSession(
     if (!session) return ''
 
     const baseUrl = typeof window !== 'undefined' ? window.location.origin : ''
-    return `${baseUrl}/editor?join=${session.inviteCode}`
+    return `${baseUrl}/collab/${session.inviteCode}`
   }, [session])
 
   // 초대 링크 복사

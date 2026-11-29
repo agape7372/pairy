@@ -6,10 +6,9 @@
  */
 
 import { useMemo } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
-import { Wifi, WifiOff, Loader2, CloudOff, Users, RefreshCw } from 'lucide-react'
-import { useReconnect, getStatusMessage, type ConnectionStatus } from '@/hooks/useReconnect'
-import type { CollabUser } from '@/lib/collab/types'
+import { Wifi, WifiOff, CloudOff, Users, RefreshCw } from 'lucide-react'
+import { PairDots } from '@/components/ui'
+import { useReconnect, type ConnectionStatus } from '@/hooks/useReconnect'
 
 // 변경 이유: 기본 재연결 함수를 모듈 레벨에서 정의하여 참조 안정성 확보
 const defaultReconnect = async () => false
@@ -59,101 +58,47 @@ export function ConnectionIndicator({
   const participantCount = externalParticipantCount
 
   const sizeClasses = {
-    sm: 'text-xs gap-1',
-    md: 'text-sm gap-1.5',
-    lg: 'text-base gap-2',
+    sm: 'text-[12px] gap-1',
+    md: 'text-[13px] gap-1.5',
+    lg: 'text-[14px] gap-2',
   }
 
   const iconSizes = {
-    sm: 'w-3 h-3',
-    md: 'w-4 h-4',
-    lg: 'w-5 h-5',
+    sm: 'size-3.5',
+    md: 'size-4',
+    lg: 'size-5',
   }
 
+  // 상태 아이콘은 제자리에서 바뀌기만 한다(맥박 · 회전 없음)
+  let label = '오프라인'
+  if (status === 'connected') label = '연결됨'
+  else if (status === 'connecting') label = '연결 중'
+  else if (status === 'reconnecting') {
+    label = reconnect.retryIn
+      ? `${reconnect.retryIn}초 뒤 다시 연결`
+      : `다시 연결 중 (${reconnect.retryCount + 1}/5)`
+  } else if (status === 'disconnected') label = '연결 끊김'
+
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      className={`flex items-center ${sizeClasses[size]} ${className}`}
-    >
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={status}
-          initial={{ scale: 0.8, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          exit={{ scale: 0.8, opacity: 0 }}
-          className="flex items-center gap-1"
-        >
-          {status === 'connected' && (
-            <>
-              <div className="relative">
-                <Wifi className={`${iconSizes[size]} text-green-500`} />
-                <motion.div
-                  animate={{ scale: [1, 1.3, 1] }}
-                  transition={{ duration: 2, repeat: Infinity }}
-                  className="absolute inset-0 rounded-full bg-green-400 opacity-30"
-                />
-              </div>
-              {showLabel && (
-                <span className="text-green-600 font-medium">연결됨</span>
-              )}
-            </>
-          )}
-
-          {status === 'connecting' && (
-            <>
-              <Loader2 className={`${iconSizes[size]} text-amber-500 animate-spin`} />
-              {showLabel && (
-                <span className="text-amber-600 font-medium">연결 중...</span>
-              )}
-            </>
-          )}
-
-          {status === 'reconnecting' && (
-            <>
-              <RefreshCw className={`${iconSizes[size]} text-amber-500 animate-spin`} />
-              {showLabel && (
-                <span className="text-amber-600 font-medium">
-                  {reconnect.retryIn
-                    ? `${reconnect.retryIn}초 후 재연결...`
-                    : `재연결 중... (${reconnect.retryCount + 1}/${5})`}
-                </span>
-              )}
-            </>
-          )}
-
-          {status === 'disconnected' && (
-            <>
-              <WifiOff className={`${iconSizes[size]} text-red-500`} />
-              {showLabel && (
-                <span className="text-red-600 font-medium">연결 끊김</span>
-              )}
-            </>
-          )}
-
-          {status === 'offline' && (
-            <>
-              <CloudOff className={`${iconSizes[size]} text-gray-400`} />
-              {showLabel && (
-                <span className="text-gray-500 font-medium">오프라인</span>
-              )}
-            </>
-          )}
-        </motion.div>
-      </AnimatePresence>
+    <div className={`flex items-center font-bold ${sizeClasses[size]} ${className}`}>
+      <span className="flex items-center gap-1">
+        {status === 'connected' && <Wifi className={`${iconSizes[size]} text-success`} aria-hidden="true" />}
+        {(status === 'connecting' || status === 'reconnecting') && (
+          <PairDots size="sm" label={label} />
+        )}
+        {status === 'disconnected' && <WifiOff className={`${iconSizes[size]} text-error-dark`} aria-hidden="true" />}
+        {status === 'offline' && <CloudOff className={`${iconSizes[size]} text-ink-faint`} aria-hidden="true" />}
+        {showLabel && <span className="text-ink-soft">{label}</span>}
+      </span>
 
       {/* 참여자 수 */}
       {status === 'connected' && participantCount > 1 && (
-        <motion.div
-          initial={{ scale: 0 }}
-          animate={{ scale: 1 }}
-          className="flex items-center gap-0.5 ml-2 px-2 py-0.5 bg-primary-100 rounded-full"
-        >
-          <Users className={`${iconSizes[size]} text-primary-600`} />
-          <span className="text-primary-700 font-medium">{participantCount}</span>
-        </motion.div>
+        <span className="ml-1.5 flex items-center gap-0.5 rounded-full bg-paper-sunk px-2 py-0.5 text-ink">
+          <Users className={iconSizes[size]} aria-hidden="true" />
+          {participantCount}
+        </span>
       )}
-    </motion.div>
+    </div>
   )
 }
 
@@ -181,43 +126,37 @@ export function ConnectionBanner({
   // 연결 안됨 + 세션 있을 때만 표시
   if (!sessionId || isConnected) return null
 
+  let message = '연결이 끊겼어요'
+  if (isReconnecting) message = retryIn ? `${retryIn}초 뒤 다시 연결` : '다시 연결 중'
+
+  // 위쪽 가운데 종이 쪽지 하나 — 미끄러짐 없이 제자리에 나타난다
   return (
-    <AnimatePresence>
-      <motion.div
-        initial={{ y: 100, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        exit={{ y: 100, opacity: 0 }}
-        className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50"
-      >
-        <div className="flex items-center gap-3 px-4 py-3 bg-red-500 text-white rounded-xl shadow-lg">
-          {isReconnecting ? (
-            <RefreshCw className="w-5 h-5 animate-spin" />
-          ) : (
-            <WifiOff className="w-5 h-5" />
-          )}
-          <div className="flex flex-col">
-            <span className="font-medium">
-              {isReconnecting
-                ? retryIn
-                  ? `${retryIn}초 후 재연결 시도...`
-                  : '재연결 중...'
-                : '협업 연결이 끊어졌습니다'}
-            </span>
-            {lastError && (
-              <span className="text-xs text-red-200">{lastError}</span>
-            )}
-          </div>
-          {onReconnect && !isReconnecting && (
-            <button
-              onClick={onReconnect}
-              className="px-3 py-1 bg-white text-red-500 rounded-lg text-sm font-medium hover:bg-red-50 transition-colors"
-            >
-              재연결
-            </button>
+    <div className="pointer-events-none fixed inset-x-0 top-16 z-50 flex justify-center px-4" role="alert">
+      <div className="pointer-events-auto flex min-h-12 items-center gap-3 rounded-[16px] border-[1.5px] border-outline bg-card py-1.5 pl-4 pr-1.5 shadow-paper animate-paper-in">
+        {isReconnecting ? (
+          <RefreshCw className="size-5 shrink-0 text-ink-soft" aria-hidden="true" />
+        ) : (
+          <WifiOff className="size-5 shrink-0 text-error-dark" aria-hidden="true" />
+        )}
+        <div className="flex min-w-0 flex-col py-1">
+          <span className="text-[14px] font-bold text-ink">
+            {message}
+          </span>
+          {lastError && (
+            <span className="truncate text-[12px] text-ink-soft">{lastError}</span>
           )}
         </div>
-      </motion.div>
-    </AnimatePresence>
+        {onReconnect && !isReconnecting && (
+          <button
+            type="button"
+            onClick={onReconnect}
+            className="h-10 shrink-0 rounded-full border-[1.5px] border-outline bg-sticker-butter px-4 text-[13px] font-bold text-on-sticker transition-transform duration-[80ms] ease-press active:translate-y-px"
+          >
+            재연결
+          </button>
+        )}
+      </div>
+    </div>
   )
 }
 

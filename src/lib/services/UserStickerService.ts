@@ -24,19 +24,19 @@ import {
   type AllowedMimeType,
   USER_STICKER_LIMITS,
 } from '@/types/sticker'
-import { processImageFile, formatFileSize } from '@/lib/utils/imageCompressor'
+import { processImageFile } from '@/lib/utils/imageCompressor'
 
 // ============================================
 // 에러 메시지 맵
 // ============================================
 
 const ERROR_MESSAGES: Record<FileValidationErrorCode | 'UNKNOWN_ERROR', string> = {
-  INVALID_TYPE: 'PNG, JPG, GIF, WEBP 파일만 업로드할 수 있어요',
-  FILE_TOO_LARGE: `파일 크기는 ${formatFileSize(USER_STICKER_LIMITS.MAX_FILE_SIZE)} 이하여야 해요`,
-  STORAGE_FULL: '스티커 저장 공간이 가득 찼어요',
-  QUOTA_EXCEEDED: '브라우저 저장 공간이 부족해요. 사용하지 않는 스티커를 삭제해주세요',
-  COMPRESSION_FAILED: '이미지 처리 중 오류가 발생했어요. 다른 이미지를 시도해주세요',
-  UNKNOWN_ERROR: '알 수 없는 오류가 발생했어요. 잠시 후 다시 시도해주세요',
+  INVALID_TYPE: 'PNG · JPG · GIF · WEBP 그림만 올릴 수 있어요',
+  FILE_TOO_LARGE: `${USER_STICKER_LIMITS.MAX_FILE_SIZE / 1024 / 1024}MB보다 큰 그림은 올릴 수 없어요`,
+  STORAGE_FULL: '스티커 자리가 다 찼어요',
+  QUOTA_EXCEEDED: '브라우저 저장 공간이 부족해요. 안 쓰는 스티커를 지워 주세요',
+  COMPRESSION_FAILED: '그림을 처리하지 못했어요. 다른 그림으로 해 주세요',
+  UNKNOWN_ERROR: '올리지 못했어요. 다시 시도해 주세요',
 }
 
 // ============================================

@@ -6,7 +6,7 @@
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { X, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react'
+import { X, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui'
 import { cn } from '@/lib/utils/cn'
 
@@ -17,7 +17,6 @@ import { cn } from '@/lib/utils/cn'
 export interface TourStep {
   target: string // CSS 선택자
   title: string
-  content: string
   placement: 'top' | 'bottom' | 'left' | 'right'
   highlight?: boolean
 }
@@ -34,37 +33,12 @@ interface OnboardingTourProps {
 // ============================================
 
 export const DEFAULT_TOUR_STEPS: TourStep[] = [
-  {
-    target: '[data-tour="canvas-area"]',
-    title: '캔버스 영역',
-    content: '여기서 페어틀을 편집해요. 이미지를 클릭하면 편집할 수 있어요!',
-    placement: 'right',
-    highlight: true,
-  },
-  {
-    target: '[data-tour="slot-panel"]',
-    title: '이미지 업로드',
-    content: '사이드바에서 이미지를 업로드하거나 드래그해서 놓으세요.',
-    placement: 'left',
-  },
-  {
-    target: '[data-tour="color-panel"]',
-    title: '테마 색상',
-    content: '색상을 바꿔서 나만의 스타일을 만들어보세요!',
-    placement: 'left',
-  },
-  {
-    target: '[data-tour="text-panel"]',
-    title: '텍스트 입력',
-    content: '이름이나 메시지를 입력하세요. 더블클릭으로 직접 편집도 가능해요.',
-    placement: 'left',
-  },
-  {
-    target: '[data-tour="export-btn"]',
-    title: '저장하기',
-    content: '완성된 이미지를 PNG, JPG, WebP로 저장할 수 있어요!',
-    placement: 'bottom',
-  },
+  { target: '[data-tour="canvas-area"]', title: '그림 칸', placement: 'right', highlight: true },
+  // 패널 내용은 고른 탭만 마운트되고 모바일에선 닫혀 있으니, 늘 보이는 탭 단추를 가리킨다.
+  { target: '#tab-slots', title: '자캐', placement: 'bottom' },
+  { target: '#tab-general', title: '글 칸', placement: 'bottom' },
+  { target: '#tab-colors', title: '색', placement: 'bottom' },
+  { target: '[data-tour="export-btn"]', title: '내보내기', placement: 'bottom' },
 ]
 
 // ============================================
@@ -112,38 +86,51 @@ export function OnboardingTour({
     if (!step) return
 
     const targetElement = document.querySelector(step.target)
-    if (!targetElement) {
-      console.warn(`[OnboardingTour] Target not found: ${step.target}`)
+    const rect = targetElement?.getBoundingClientRect()
+    // 못 찾거나 안 보이는 자리면 가운데에 띄운다(지난 단계 자리에 남지 않게).
+    const visible = rect && rect.width > 0 && rect.height > 0 ? rect : null
+    setTargetRect(visible)
+
+    // 툴팁 위치 계산 — 실제 크기로 잰다
+    const tooltipWidth = tooltipRef.current?.offsetWidth ?? 288
+    const tooltipHeight = tooltipRef.current?.offsetHeight ?? 140
+    const padding = 16
+
+    if (!visible) {
+      setTooltipPosition({
+        top: (window.innerHeight - tooltipHeight) / 2,
+        left: (window.innerWidth - tooltipWidth) / 2,
+      })
       return
     }
 
-    const rect = targetElement.getBoundingClientRect()
-    setTargetRect(rect)
-
-    // 툴팁 위치 계산
-    const tooltipWidth = 320
-    const tooltipHeight = 180
-    const padding = 16
-
     let top = 0
     let left = 0
+    // 좁은 화면은 패널이 아래 도구 줄이라 옆자리가 없다 → 위/아래로 바꾼다.
+    let placement =
+      window.innerWidth < 768 && (step.placement === 'left' || step.placement === 'right')
+        ? visible.top + visible.height / 2 > window.innerHeight / 2 ? 'top' : 'bottom'
+        : step.placement
+    // 아래 · 위 자리가 모자라면 반대편으로(모바일 도구 줄은 화면 맨 아래에 있다)
+    if (placement === 'bottom' && visible.bottom + padding + tooltipHeight > window.innerHeight) placement = 'top'
+    else if (placement === 'top' && visible.top - padding - tooltipHeight < 0) placement = 'bottom'
 
-    switch (step.placement) {
+    switch (placement) {
       case 'top':
-        top = rect.top - tooltipHeight - padding
-        left = rect.left + rect.width / 2 - tooltipWidth / 2
+        top = visible.top - tooltipHeight - padding
+        left = visible.left + visible.width / 2 - tooltipWidth / 2
         break
       case 'bottom':
-        top = rect.bottom + padding
-        left = rect.left + rect.width / 2 - tooltipWidth / 2
+        top = visible.bottom + padding
+        left = visible.left + visible.width / 2 - tooltipWidth / 2
         break
       case 'left':
-        top = rect.top + rect.height / 2 - tooltipHeight / 2
-        left = rect.left - tooltipWidth - padding
+        top = visible.top + visible.height / 2 - tooltipHeight / 2
+        left = visible.left - tooltipWidth - padding
         break
       case 'right':
-        top = rect.top + rect.height / 2 - tooltipHeight / 2
-        left = rect.right + padding
+        top = visible.top + visible.height / 2 - tooltipHeight / 2
+        left = visible.right + padding
         break
     }
 
@@ -168,15 +155,15 @@ export function OnboardingTour({
     return () => window.removeEventListener('resize', updatePosition)
   }, [isOpen, currentStep, updatePosition])
 
-  const handleComplete = () => {
+  const handleComplete = useCallback(() => {
     markTourCompleted()
     onComplete()
-  }
+  }, [onComplete])
 
-  const handleSkip = () => {
+  const handleSkip = useCallback(() => {
     markTourCompleted()
     onClose()
-  }
+  }, [onClose])
 
   // 키보드 네비게이션
   useEffect(() => {
@@ -184,7 +171,7 @@ export function OnboardingTour({
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose()
+        handleSkip()
       } else if (e.key === 'ArrowRight' || e.key === 'Enter') {
         if (isLastStep) {
           handleComplete()
@@ -198,7 +185,7 @@ export function OnboardingTour({
 
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [isOpen, isFirstStep, isLastStep, onClose, handleComplete])
+  }, [isOpen, isFirstStep, isLastStep, handleSkip, handleComplete])
 
   if (!isOpen || !step) return null
 
@@ -206,8 +193,10 @@ export function OnboardingTour({
     <>
       {/* 오버레이 */}
       <div className="fixed inset-0 z-[100]">
-        {/* 어두운 배경 */}
-        <div className="absolute inset-0 bg-black/50" onClick={handleSkip} />
+        {/* 어두운 배경 — 가리킬 자리가 있으면 아래 구멍의 그림자가 대신 깐다(겹치면 자리까지 어두워진다) */}
+        {!targetRect && (
+          <div className="absolute inset-0 bg-[rgb(46_34_38/0.45)]" aria-hidden="true" />
+        )}
 
         {/* 하이라이트 영역 (타겟 요소 주변을 밝게) */}
         {targetRect && (
@@ -218,7 +207,7 @@ export function OnboardingTour({
               left: targetRect.left - 8,
               width: targetRect.width + 16,
               height: targetRect.height + 16,
-              boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.5)',
+              boxShadow: '0 0 0 9999px rgba(46, 34, 38, 0.45)',
               borderRadius: 12,
             }}
           />
@@ -227,7 +216,7 @@ export function OnboardingTour({
         {/* 하이라이트 테두리 */}
         {targetRect && step.highlight && (
           <div
-            className="absolute border-2 border-primary-400 rounded-xl pointer-events-none animate-pulse"
+            className="absolute border-2 border-outline rounded-xl pointer-events-none"
             style={{
               top: targetRect.top - 8,
               left: targetRect.left - 8,
@@ -240,9 +229,12 @@ export function OnboardingTour({
         {/* 툴팁 */}
         <div
           ref={tooltipRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`처음 안내 ${currentStep + 1}/${steps.length}`}
           className={cn(
-            'absolute w-80 bg-white rounded-2xl shadow-2xl p-5 z-[101]',
-            'animate-in fade-in slide-in-from-bottom-2 duration-300'
+            'absolute w-72 bg-card rounded-2xl shadow-paper p-5 z-[101]',
+            'animate-paper-in'
           )}
           style={{
             top: tooltipPosition.top,
@@ -252,22 +244,13 @@ export function OnboardingTour({
           {/* 닫기 버튼 */}
           <button
             onClick={handleSkip}
-            className="absolute top-3 right-3 p-1 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100"
-            aria-label="투어 건너뛰기"
+            className="absolute top-2 right-2 grid h-11 w-11 place-items-center text-ink-faint hover:text-ink-soft rounded-full hover:bg-paper-sunk"
+            aria-label="닫기"
           >
             <X className="w-4 h-4" />
           </button>
 
-          {/* 제목 */}
-          <div className="flex items-center gap-2 mb-2">
-            <Sparkles className="w-5 h-5 text-primary-400" />
-            <h3 className="font-bold text-gray-900">{step.title}</h3>
-          </div>
-
-          {/* 내용 */}
-          <p className="text-gray-600 text-sm leading-relaxed mb-4">
-            {step.content}
-          </p>
+          <h3 className="mb-4 pr-10 font-bold text-ink">{step.title}</h3>
 
           {/* 진행 표시 */}
           <div className="flex items-center gap-1.5 mb-4">
@@ -275,12 +258,12 @@ export function OnboardingTour({
               <div
                 key={index}
                 className={cn(
-                  'h-1.5 rounded-full transition-all',
+                  'h-1.5 rounded-full transition-[width] duration-150 ease-press',
                   index === currentStep
-                    ? 'w-6 bg-primary-400'
+                    ? 'w-6 bg-sticker-pink'
                     : index < currentStep
-                      ? 'w-1.5 bg-primary-200'
-                      : 'w-1.5 bg-gray-200'
+                      ? 'w-1.5 bg-line'
+                      : 'w-1.5 bg-line'
                 )}
               />
             ))}
@@ -290,7 +273,7 @@ export function OnboardingTour({
           <div className="flex items-center justify-between">
             <button
               onClick={handleSkip}
-              className="text-sm text-gray-400 hover:text-gray-600"
+              className="text-sm text-ink-faint hover:text-ink-soft"
             >
               건너뛰기
             </button>
@@ -317,7 +300,7 @@ export function OnboardingTour({
                 }}
               >
                 {isLastStep ? (
-                  '시작하기!'
+                  '시작'
                 ) : (
                   <>
                     다음

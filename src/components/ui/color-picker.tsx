@@ -17,12 +17,13 @@ import {
   useState,
   useEffect,
   useCallback,
+  useId,
   useRef,
   memo,
   type PointerEvent as ReactPointerEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion } from 'framer-motion'
 import { cn } from '@/lib/utils/cn'
 import {
   hexToHsv,
@@ -67,6 +68,25 @@ const DEFAULT_PRESETS = [
   '#2C3E50', '#7F8C8D', '#FFFFFF', '#000000',
 ]
 
+const DEFAULT_HSV: HSV = { h: 0, s: 100, v: 100 }
+
+function normalizeHex(hex: string): string | null {
+  const rgb = hexToRgb(hex)
+  return rgb ? rgbToHex(rgb) : null
+}
+
+/**
+ * HEX로는 표현되지 않는 무채색의 색조와 검정의 채도 의도를 유지한다.
+ * 실제 색이 다시 채도를 갖거나 밝아지면 새 값의 HSV를 그대로 따른다.
+ */
+function preserveUnencodedHsvIntent(next: HSV, previous: HSV): HSV {
+  return {
+    h: next.s === 0 ? previous.h : next.h,
+    s: next.v === 0 ? previous.s : next.s,
+    v: next.v,
+  }
+}
+
 // ============================================
 // 서브 컴포넌트: ColorSpectrum (2D 피커)
 // ============================================
@@ -87,6 +107,8 @@ const ColorSpectrum = memo(function ColorSpectrum({
   disabled,
 }: ColorSpectrumProps) {
   const containerRef = useRef<HTMLDivElement>(null)
+  const saturationId = useId()
+  const brightnessId = useId()
   const [isDragging, setIsDragging] = useState(false)
 
   const updateColor = useCallback(
@@ -130,85 +152,88 @@ const ColorSpectrum = memo(function ColorSpectrum({
     setIsDragging(false)
   }, [])
 
-  // 키보드 지원
-  const handleKeyDown = useCallback(
-    (e: ReactKeyboardEvent<HTMLDivElement>) => {
-      if (disabled) return
-      const step = e.shiftKey ? 10 : 1
-      let newS = saturation
-      let newV = value
-
-      switch (e.key) {
-        case 'ArrowLeft':
-          newS = Math.max(0, saturation - step)
-          break
-        case 'ArrowRight':
-          newS = Math.min(100, saturation + step)
-          break
-        case 'ArrowUp':
-          newV = Math.min(100, value + step)
-          break
-        case 'ArrowDown':
-          newV = Math.max(0, value - step)
-          break
-        default:
-          return
-      }
-
-      e.preventDefault()
-      onChange(newS, newV)
-    },
-    [saturation, value, onChange, disabled]
-  )
-
   const cursorX = (saturation / 100) * 100
   const cursorY = 100 - (value / 100) * 100
 
   return (
-    <div
-      ref={containerRef}
-      role="slider"
-      tabIndex={disabled ? -1 : 0}
-      aria-label="색상 채도와 밝기"
-      aria-valuetext={`채도 ${saturation}%, 밝기 ${value}%`}
-      className={cn(
-        // 모바일: 컴팩트 비율, 데스크탑: 약간 넓게
-        'relative w-full aspect-[5/3] sm:aspect-[16/10] max-h-[180px] sm:max-h-[220px] rounded-xl overflow-hidden cursor-crosshair touch-none',
-        'focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 focus-visible:ring-offset-2',
-        disabled && 'opacity-50 cursor-not-allowed'
-      )}
-      style={{
-        background: `
-          linear-gradient(to top, #000, transparent),
-          linear-gradient(to right, #fff, hsl(${hue}, 100%, 50%))
-        `,
-      }}
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
-      onPointerLeave={handlePointerUp}
-      onKeyDown={handleKeyDown}
-    >
-      {/* 커서 */}
-      <motion.div
-        className="absolute w-5 h-5 -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+    <div className="space-y-2">
+      <div
+        ref={containerRef}
+        aria-hidden="true"
+        className={cn(
+          // 모바일: 컴팩트 비율, 데스크탑: 약간 넓게
+          'relative w-full aspect-[5/3] sm:aspect-[16/10] max-h-[180px] sm:max-h-[220px] rounded-xl overflow-hidden cursor-crosshair touch-none',
+          disabled && 'opacity-50 cursor-not-allowed'
+        )}
         style={{
-          left: `${cursorX}%`,
-          top: `${cursorY}%`,
+          background: `
+            linear-gradient(to top, #000, transparent),
+            linear-gradient(to right, #fff, hsl(${hue}, 100%, 50%))
+          `,
         }}
-        animate={{
-          scale: isDragging ? 1.2 : 1,
-        }}
-        transition={{ type: 'spring', stiffness: 300, damping: 25 }}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerLeave={handlePointerUp}
       >
-        <div
-          className={cn(
-            'w-full h-full rounded-full border-2 border-white shadow-lg',
-            'ring-1 ring-black/20'
-          )}
-          style={{ backgroundColor: hsvToHex({ h: hue, s: saturation, v: value }) }}
-        />
-      </motion.div>
+        {/* 커서 */}
+        <motion.div
+          className="absolute w-5 h-5 -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+          style={{
+            left: `${cursorX}%`,
+            top: `${cursorY}%`,
+          }}
+          animate={{
+            scale: isDragging ? 1.2 : 1,
+          }}
+          transition={{ duration: 0.08, ease: [0.3, 0, 0.5, 1] }}
+        >
+          <div
+            className={cn(
+              'w-full h-full rounded-full border-2 border-white shadow-lg',
+              'ring-1 ring-black/20'
+            )}
+            style={{ backgroundColor: hsvToHex({ h: hue, s: saturation, v: value }) }}
+          />
+        </motion.div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <label htmlFor={saturationId} className="space-y-1 text-xs text-ink-soft">
+          <span className="flex items-center justify-between">
+            <span>채도</span>
+            <span aria-hidden="true">{saturation}%</span>
+          </span>
+          <input
+            id={saturationId}
+            type="range"
+            min={0}
+            max={100}
+            value={saturation}
+            onChange={(event) => onChange(Number(event.target.value), value)}
+            disabled={disabled}
+            aria-valuetext={`${saturation}%`}
+            className="h-2 w-full cursor-pointer accent-ink disabled:cursor-not-allowed"
+          />
+        </label>
+        <label htmlFor={brightnessId} className="space-y-1 text-xs text-ink-soft">
+          <span className="flex items-center justify-between">
+            <span>밝기</span>
+            <span aria-hidden="true">{value}%</span>
+          </span>
+          <input
+            id={brightnessId}
+            type="range"
+            min={0}
+            max={100}
+            value={value}
+            onChange={(event) => onChange(saturation, Number(event.target.value))}
+            disabled={disabled}
+            aria-valuetext={`${value}%`}
+            className="h-2 w-full cursor-pointer accent-ink disabled:cursor-not-allowed"
+          />
+        </label>
+      </div>
     </div>
   )
 })
@@ -276,10 +301,18 @@ const HueSlider = memo(function HueSlider({
 
       switch (e.key) {
         case 'ArrowLeft':
+        case 'ArrowDown':
           onChange(Math.max(0, hue - step))
           break
         case 'ArrowRight':
+        case 'ArrowUp':
           onChange(Math.min(360, hue + step))
+          break
+        case 'Home':
+          onChange(0)
+          break
+        case 'End':
+          onChange(360)
           break
         default:
           return
@@ -296,13 +329,14 @@ const HueSlider = memo(function HueSlider({
       ref={containerRef}
       role="slider"
       tabIndex={disabled ? -1 : 0}
-      aria-label="색상 (Hue)"
+      aria-label="색조"
       aria-valuemin={0}
       aria-valuemax={360}
       aria-valuenow={hue}
+      aria-disabled={disabled || undefined}
       className={cn(
         'relative h-4 rounded-full cursor-pointer touch-none',
-        'focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 focus-visible:ring-offset-2',
+        'focus:outline-none focus-visible:ring-2 focus-visible:ring-outline focus-visible:ring-offset-2',
         disabled && 'opacity-50 cursor-not-allowed'
       )}
       style={{
@@ -326,10 +360,10 @@ const HueSlider = memo(function HueSlider({
         className="absolute top-1/2 -translate-y-1/2 w-5 h-5 -ml-2.5 pointer-events-none"
         style={{ left: `${cursorX}%` }}
         animate={{ scale: isDragging ? 1.2 : 1 }}
-        transition={{ type: 'spring', stiffness: 300, damping: 25 }}
+        transition={{ duration: 0.08, ease: [0.3, 0, 0.5, 1] }}
       >
         <div
-          className="w-full h-full rounded-full bg-white border-2 border-gray-300 shadow-md"
+          className="w-full h-full rounded-full bg-card border-2 border-line shadow-md"
           style={{
             backgroundColor: `hsl(${hue}, 100%, 50%)`,
           }}
@@ -354,12 +388,14 @@ const ColorInput = memo(function ColorInput({
   onChange,
   disabled,
 }: ColorInputProps) {
+  const inputId = useId()
   const [inputValue, setInputValue] = useState(value)
-  const [isValid, setIsValid] = useState(true)
+  const isValid = isValidHex(inputValue) || inputValue.length <= 1
 
+  // 외부의 제어 값이 바뀌면 다음 태스크에서 편집 초안을 동기화한다.
   useEffect(() => {
-    setInputValue(value)
-    setIsValid(true)
+    const timer = window.setTimeout(() => setInputValue(value), 0)
+    return () => window.clearTimeout(timer)
   }, [value])
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -374,10 +410,7 @@ const ColorInput = memo(function ColorInput({
 
     // HEX 유효성 검사
     if (isValidHex(newValue)) {
-      setIsValid(true)
       onChange(newValue)
-    } else {
-      setIsValid(newValue.length <= 1) // 빈 값이거나 # 만 있으면 유효
     }
   }
 
@@ -385,16 +418,19 @@ const ColorInput = memo(function ColorInput({
     // 유효하지 않으면 원래 값으로 복원
     if (!isValidHex(inputValue)) {
       setInputValue(value)
-      setIsValid(true)
     }
   }
 
   return (
     <div className="flex-1">
-      <label className="block text-[10px] font-medium text-gray-500 mb-1 uppercase tracking-wide">
+      <label
+        htmlFor={inputId}
+        className="block text-[10px] font-medium text-ink-faint mb-1 uppercase tracking-wide"
+      >
         HEX
       </label>
       <input
+        id={inputId}
         type="text"
         value={inputValue}
         onChange={handleChange}
@@ -403,10 +439,10 @@ const ColorInput = memo(function ColorInput({
         maxLength={7}
         placeholder="#FFFFFF"
         className={cn(
-          'w-full px-3 py-2 text-sm font-mono text-center bg-gray-50 border rounded-lg',
-          'transition-colors focus:outline-none focus:ring-2 focus:ring-primary-200',
+          'w-full px-3 py-2 text-sm font-mono text-center bg-paper border rounded-lg',
+          'transition-colors focus:outline-none focus:ring-2 focus:ring-line',
           !isValid && 'border-red-300 bg-red-50',
-          isValid && 'border-gray-200',
+          isValid && 'border-line',
           disabled && 'opacity-50 cursor-not-allowed'
         )}
       />
@@ -429,6 +465,8 @@ const RGBInputs = memo(function RGBInputs({
   onChange,
   disabled,
 }: RGBInputsProps) {
+  const inputGroupId = useId()
+
   const handleChange = (channel: keyof RGB, value: string) => {
     const numValue = parseInt(value, 10)
     if (isNaN(numValue)) {
@@ -448,10 +486,14 @@ const RGBInputs = memo(function RGBInputs({
     <div className="flex gap-2">
       {channels.map(({ key, label, color }) => (
         <div key={key} className="flex-1">
-          <label className={cn('block text-[10px] font-medium mb-1 uppercase tracking-wide', color)}>
+          <label
+            htmlFor={`${inputGroupId}-${key}`}
+            className={cn('block text-[10px] font-medium mb-1 uppercase tracking-wide', color)}
+          >
             {label}
           </label>
           <input
+            id={`${inputGroupId}-${key}`}
             type="number"
             min={0}
             max={255}
@@ -459,8 +501,8 @@ const RGBInputs = memo(function RGBInputs({
             onChange={(e) => handleChange(key, e.target.value)}
             disabled={disabled}
             className={cn(
-              'w-full px-2 py-2 text-sm text-center bg-gray-50 border border-gray-200 rounded-lg',
-              'transition-colors focus:outline-none focus:ring-2 focus:ring-primary-200',
+              'w-full px-2 py-2 text-sm text-center bg-paper border border-line rounded-lg',
+              'transition-colors focus:outline-none focus:ring-2 focus:ring-line',
               '[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none',
               disabled && 'opacity-50 cursor-not-allowed'
             )}
@@ -488,8 +530,8 @@ const RecentColors = memo(function RecentColors({
 }: RecentColorsProps) {
   if (colors.length === 0) {
     return (
-      <p className="text-xs text-gray-400 text-center py-2">
-        최근 사용한 색상이 없습니다
+      <p className="text-xs text-ink-faint text-center py-2">
+        최근 쓴 색이 없어요
       </p>
     )
   }
@@ -502,11 +544,10 @@ const RecentColors = memo(function RecentColors({
           type="button"
           onClick={() => !disabled && onSelect(color)}
           disabled={disabled}
-          whileHover={{ scale: 1.15 }}
           whileTap={{ scale: 0.95 }}
           className={cn(
-            'w-6 h-6 rounded-full border border-gray-200 shadow-sm',
-            'transition-shadow hover:shadow-md focus:outline-none focus:ring-2 focus:ring-primary-400 focus:ring-offset-1',
+            'w-6 h-6 rounded-full border border-line shadow-sm',
+            'transition-shadow hover:shadow-md focus:outline-none focus:ring-2 focus:ring-outline focus:ring-offset-1',
             disabled && 'opacity-50 cursor-not-allowed'
           )}
           style={{ backgroundColor: color }}
@@ -542,14 +583,13 @@ const PresetColors = memo(function PresetColors({
           type="button"
           onClick={() => !disabled && onSelect(color)}
           disabled={disabled}
-          whileHover={{ scale: 1.15 }}
           whileTap={{ scale: 0.95 }}
           className={cn(
-            'w-6 h-6 rounded-full transition-all',
-            'focus:outline-none focus:ring-2 focus:ring-primary-400 focus:ring-offset-1',
+            'w-6 h-6 rounded-full transition-[box-shadow]',
+            'focus:outline-none focus:ring-2 focus:ring-outline focus:ring-offset-1',
             currentColor.toUpperCase() === color.toUpperCase()
-              ? 'ring-2 ring-gray-800 ring-offset-1'
-              : 'border border-gray-200 shadow-sm hover:shadow-md',
+              ? 'ring-2 ring-outline ring-offset-1'
+              : 'border border-line shadow-sm hover:shadow-md',
             disabled && 'opacity-50 cursor-not-allowed'
           )}
           style={{ backgroundColor: color }}
@@ -574,29 +614,46 @@ export const ColorPicker = memo(function ColorPicker({
   presetColors = DEFAULT_PRESETS,
   label,
 }: ColorPickerProps) {
-  // HSV 상태
-  const [hsv, setHsv] = useState<HSV>(() => hexToHsv(value) || { h: 0, s: 100, v: 100 })
+  const groupLabelId = useId()
+  const [hsv, setHsv] = useState<HSV>(() => hexToHsv(value) || DEFAULT_HSV)
+  const lastEmittedHexRef = useRef<string | null>(null)
   const [recentColors, setRecentColors] = useState<string[]>([])
 
-  // value가 외부에서 변경되면 HSV 동기화
+  // 부모가 실제로 다른 값을 제공하면 동기화하되, HEX에 담기지 않는 무채색 의도는 보존한다.
   useEffect(() => {
-    const newHsv = hexToHsv(value)
-    if (newHsv) {
-      setHsv(newHsv)
+    const normalizedValue = normalizeHex(value)
+    const nextHsv = hexToHsv(value)
+    if (!normalizedValue || !nextHsv) return
+
+    if (lastEmittedHexRef.current === normalizedValue) {
+      lastEmittedHexRef.current = null
+      return
     }
+
+    lastEmittedHexRef.current = null
+    const timer = window.setTimeout(() => {
+      setHsv((previous) => preserveUnencodedHsvIntent(nextHsv, previous))
+    }, 0)
+
+    return () => window.clearTimeout(timer)
   }, [value])
 
-  // 최근 색상 로드
+  // hydration 이후 브라우저 저장소에서 최근 색상을 로드한다.
   useEffect(() => {
-    setRecentColors(getRecentColors())
+    const timer = window.setTimeout(() => {
+      setRecentColors(getRecentColors())
+    }, 0)
+
+    return () => window.clearTimeout(timer)
   }, [])
 
   // HSV 변경 → HEX 출력
   const handleHsvChange = useCallback(
     (newHsv: Partial<HSV>) => {
       const updatedHsv = { ...hsv, ...newHsv }
-      setHsv(updatedHsv)
       const hex = hsvToHex(updatedHsv)
+      setHsv(updatedHsv)
+      lastEmittedHexRef.current = normalizeHex(hex)
       onChange(hex)
     },
     [hsv, onChange]
@@ -621,11 +678,12 @@ export const ColorPicker = memo(function ColorPicker({
   // HEX 직접 입력
   const handleHexChange = useCallback(
     (hex: string) => {
-      const newHsv = hexToHsv(hex)
-      if (newHsv) {
-        setHsv(newHsv)
-        onChange(hex)
-      }
+      const parsedHsv = hexToHsv(hex)
+      if (!parsedHsv) return
+
+      setHsv((previous) => preserveUnencodedHsvIntent(parsedHsv, previous))
+      lastEmittedHexRef.current = normalizeHex(hex)
+      onChange(hex)
     },
     [onChange]
   )
@@ -634,11 +692,12 @@ export const ColorPicker = memo(function ColorPicker({
   const handleRgbChange = useCallback(
     (rgb: RGB) => {
       const hex = rgbToHex(rgb)
-      const newHsv = hexToHsv(hex)
-      if (newHsv) {
-        setHsv(newHsv)
-        onChange(hex)
-      }
+      const parsedHsv = hexToHsv(hex)
+      if (!parsedHsv) return
+
+      setHsv((previous) => preserveUnencodedHsvIntent(parsedHsv, previous))
+      lastEmittedHexRef.current = normalizeHex(hex)
+      onChange(hex)
     },
     [onChange]
   )
@@ -646,11 +705,12 @@ export const ColorPicker = memo(function ColorPicker({
   // 색상 선택 (프리셋/최근)
   const handleColorSelect = useCallback(
     (color: string) => {
-      const newHsv = hexToHsv(color)
-      if (newHsv) {
-        setHsv(newHsv)
-        onChange(color)
-      }
+      const parsedHsv = hexToHsv(color)
+      if (!parsedHsv) return
+
+      setHsv((previous) => preserveUnencodedHsvIntent(parsedHsv, previous))
+      lastEmittedHexRef.current = normalizeHex(color)
+      onChange(color)
     },
     [onChange]
   )
@@ -664,9 +724,16 @@ export const ColorPicker = memo(function ColorPicker({
   const currentRgb = hexToRgb(value) || { r: 255, g: 255, b: 255 }
 
   return (
-    <div className={cn('space-y-3 sm:space-y-4', className)}>
+    <div
+      role="group"
+      aria-label={label ? undefined : '색상 선택기'}
+      aria-labelledby={label ? groupLabelId : undefined}
+      className={cn('space-y-3 sm:space-y-4', className)}
+    >
       {label && (
-        <label className="block text-sm font-medium text-gray-700">{label}</label>
+        <p id={groupLabelId} className="block text-sm font-medium text-ink">
+          {label}
+        </p>
       )}
 
       {/* 스펙트럼 피커 */}
@@ -689,12 +756,11 @@ export const ColorPicker = memo(function ColorPicker({
       <div className="flex gap-3 items-end">
         {/* 색상 미리보기 */}
         <div className="flex flex-col items-center gap-1">
-          <span className="text-[10px] font-medium text-gray-500 uppercase tracking-wide">미리보기</span>
+          <span className="text-[10px] font-medium text-ink-faint uppercase tracking-wide">미리보기</span>
           <motion.div
-            className="w-12 h-12 rounded-xl border border-gray-200 shadow-inner cursor-pointer"
+            className="w-12 h-12 rounded-xl border border-line shadow-inner cursor-pointer"
             style={{ backgroundColor: value }}
             onClick={handleAddToRecent}
-            whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             title="클릭하여 최근 색상에 추가"
           />
@@ -718,7 +784,7 @@ export const ColorPicker = memo(function ColorPicker({
       {/* 프리셋 색상 */}
       {presetColors.length > 0 && (
         <div>
-          <p className="text-[10px] font-medium text-gray-500 uppercase tracking-wide mb-2">
+          <p className="text-[10px] font-medium text-ink-faint uppercase tracking-wide mb-2">
             프리셋
           </p>
           <PresetColors
@@ -733,7 +799,7 @@ export const ColorPicker = memo(function ColorPicker({
       {/* 최근 사용 색상 */}
       {showRecentColors && (
         <div>
-          <p className="text-[10px] font-medium text-gray-500 uppercase tracking-wide mb-2">
+          <p className="text-[10px] font-medium text-ink-faint uppercase tracking-wide mb-2">
             최근 사용
           </p>
           <RecentColors
@@ -746,133 +812,5 @@ export const ColorPicker = memo(function ColorPicker({
     </div>
   )
 })
-
-// ============================================
-// 팝오버 형태 ColorPicker
-// ============================================
-
-interface ColorPickerPopoverProps extends Omit<ColorPickerProps, 'className'> {
-  /** 트리거 버튼 크기 */
-  size?: 'sm' | 'md' | 'lg'
-  /** 트리거 버튼 모양 */
-  shape?: 'square' | 'circle'
-  /** 추가 클래스명 */
-  className?: string
-  /** 팝오버 위치 */
-  align?: 'start' | 'center' | 'end'
-}
-
-export function ColorPickerPopover({
-  value,
-  onChange,
-  disabled = false,
-  size = 'md',
-  shape = 'circle',
-  className,
-  align = 'start',
-  ...props
-}: ColorPickerPopoverProps) {
-  const [isOpen, setIsOpen] = useState(false)
-  const containerRef = useRef<HTMLDivElement>(null)
-
-  // 외부 클릭 감지
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setIsOpen(false)
-      }
-    }
-
-    if (isOpen) {
-      document.addEventListener('mousedown', handleClickOutside)
-    }
-
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside)
-    }
-  }, [isOpen])
-
-  // ESC 키로 닫기
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) {
-        setIsOpen(false)
-      }
-    }
-
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [isOpen])
-
-  const sizes = {
-    sm: 'w-6 h-6',
-    md: 'w-8 h-8',
-    lg: 'w-10 h-10',
-  }
-
-  const alignments = {
-    start: 'left-0',
-    center: 'left-1/2 -translate-x-1/2',
-    end: 'right-0',
-  }
-
-  const handleChange = useCallback(
-    (color: string) => {
-      onChange(color)
-    },
-    [onChange]
-  )
-
-  return (
-    <div ref={containerRef} className={cn('relative inline-block', className)}>
-      {/* 트리거 버튼 */}
-      <motion.button
-        type="button"
-        onClick={() => !disabled && setIsOpen(!isOpen)}
-        disabled={disabled}
-        whileHover={{ scale: 1.05 }}
-        whileTap={{ scale: 0.95 }}
-        className={cn(
-          sizes[size],
-          shape === 'circle' ? 'rounded-full' : 'rounded-lg',
-          'border-2 border-gray-200 shadow-sm cursor-pointer',
-          'transition-shadow hover:shadow-md',
-          'focus:outline-none focus:ring-2 focus:ring-primary-400 focus:ring-offset-2',
-          disabled && 'opacity-50 cursor-not-allowed'
-        )}
-        style={{ backgroundColor: value }}
-        aria-haspopup="dialog"
-        aria-expanded={isOpen}
-        aria-label="색상 선택"
-      />
-
-      {/* 팝오버 */}
-      <AnimatePresence>
-        {isOpen && (
-          <motion.div
-            initial={{ opacity: 0, y: -8, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -8, scale: 0.95 }}
-            transition={{ duration: 0.15 }}
-            className={cn(
-              'absolute top-full mt-2 z-50',
-              'w-72 p-4 bg-white rounded-2xl shadow-xl border border-gray-100',
-              alignments[align]
-            )}
-            role="dialog"
-            aria-label="색상 선택기"
-          >
-            <ColorPicker
-              value={value}
-              onChange={handleChange}
-              disabled={disabled}
-              {...props}
-            />
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
-  )
-}
 
 export default ColorPicker

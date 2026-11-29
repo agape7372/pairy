@@ -25,11 +25,12 @@ import React, {
   memo,
 } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
+import { fadeIn } from '@/lib/motion'
+import { PairDots } from '@/components/ui/pair-dots'
 import {
   Search,
   ChevronDown,
   Check,
-  Loader2,
   AlertCircle,
   Clock,
   Star,
@@ -139,10 +140,10 @@ const FontItem = memo(function FontItem({
       className={cn(
         'w-full flex items-center gap-3 px-3 py-2.5 rounded-lg',
         'text-left transition-colors duration-150',
-        'focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-400',
+        'focus:outline-none focus-visible:ring-2 focus-visible:ring-outline',
         isSelected
-          ? 'bg-pink-500/20 border border-pink-400/50'
-          : 'hover:bg-gray-100 dark:hover:bg-gray-800 border border-transparent'
+          ? 'bg-sticker-pink/20 border border-outline/50'
+          : 'hover:bg-paper-sunk border border-transparent'
       )}
       onClick={onClick}
       whileTap={{ scale: 0.98 }}
@@ -163,16 +164,16 @@ const FontItem = memo(function FontItem({
           {previewText || font.previewText || font.displayName}
         </div>
         <div className="flex items-center gap-2 mt-0.5">
-          <span className="text-xs text-gray-500 truncate">
+          <span className="text-xs text-ink-soft truncate">
             {font.displayName}
           </span>
           {font.language === 'korean' && (
-            <span className="px-1 py-0.5 text-[10px] bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded">
+            <span className="px-1 py-0.5 text-[10px] bg-sticker-mint text-on-sticker rounded">
               한글
             </span>
           )}
           {font.isVariable && (
-            <span className="px-1 py-0.5 text-[10px] bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 rounded">
+            <span className="px-1 py-0.5 text-[10px] bg-sticker-butter text-on-sticker rounded">
               가변
             </span>
           )}
@@ -182,11 +183,11 @@ const FontItem = memo(function FontItem({
       {/* 상태 아이콘 */}
       <div className="flex-shrink-0 w-5 h-5 flex items-center justify-center">
         {isLoading && (
-          <Loader2 className="w-4 h-4 text-gray-400 animate-spin" />
+          <PairDots size="sm" label="글꼴 불러오는 중" />
         )}
-        {hasError && <AlertCircle className="w-4 h-4 text-red-400" />}
+        {hasError && <AlertCircle className="w-4 h-4 text-error" aria-label="글꼴을 불러오지 못했어요" />}
         {isSelected && !isLoading && (
-          <Check className="w-4 h-4 text-pink-500" />
+          <Check className="w-4 h-4 text-ink-soft" />
         )}
       </div>
     </motion.button>
@@ -216,17 +217,17 @@ const CategoryTabs = memo(function CategoryTabs({
   ]
 
   return (
-    <div className="flex gap-1 p-1 bg-gray-100 dark:bg-gray-800 rounded-lg overflow-x-auto scrollbar-hide">
+    <div className="flex gap-1 p-1 bg-paper-sunk rounded-lg overflow-x-auto scrollbar-hide">
       {categories.map(({ key, label, icon }) => (
         <button
           key={key}
           type="button"
           className={cn(
             'flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md',
-            'transition-all duration-150 whitespace-nowrap',
+            'transition-colors duration-150 whitespace-nowrap',
             selectedCategory === key
-              ? 'bg-white dark:bg-gray-700 text-pink-600 dark:text-pink-400 shadow-sm'
-              : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
+              ? 'bg-card text-ink shadow-sm'
+              : 'text-ink-soft hover:text-ink '
           )}
           onClick={() => onSelect(key)}
         >
@@ -274,10 +275,10 @@ const WeightSelector = memo(function WeightSelector({
           key={weight}
           type="button"
           className={cn(
-            'px-2 py-1 text-xs rounded border transition-all',
+            'px-2 py-1 text-xs rounded border transition-colors',
             value === weight
-              ? 'bg-pink-500 text-white border-pink-500'
-              : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:border-pink-300'
+              ? 'bg-sticker-pink text-on-sticker border-outline'
+              : 'bg-card text-ink border-line hover:border-outline'
           )}
           onClick={() => onChange(weight)}
         >
@@ -390,6 +391,7 @@ export const FontSelector = memo(function FontSelector({
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.stopPropagation() // 목록만 닫는다(캔버스의 Esc = 선택 풀기까지 가면 글 꾸미기 패널이 통째로 닫힌다)
         setIsOpen(false)
       }
     }
@@ -454,11 +456,11 @@ export const FontSelector = memo(function FontSelector({
         type="button"
         className={cn(
           'w-full flex items-center justify-between gap-2 px-3 py-2.5',
-          'bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700',
-          'rounded-lg transition-all duration-150',
-          'hover:border-pink-300 dark:hover:border-pink-600',
-          'focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-400',
-          isOpen && 'border-pink-400 ring-2 ring-pink-400/20',
+          'bg-card border border-line ',
+          'rounded-lg transition-[border-color,box-shadow] duration-150',
+          'hover:border-outline ',
+          'focus:outline-none focus-visible:ring-2 focus-visible:ring-outline',
+          isOpen && 'border-outline ring-2 ring-outline/20',
           disabled && 'opacity-50 cursor-not-allowed'
         )}
         onClick={handleToggle}
@@ -475,17 +477,17 @@ export const FontSelector = memo(function FontSelector({
                 : 'inherit',
             }}
           >
-            {selectedFont?.displayName || value || '폰트 선택'}
+            {selectedFont?.displayName || value || '글꼴 고르기'}
           </div>
           {selectedFont && (
-            <div className="text-xs text-gray-500 truncate">
+            <div className="text-xs text-ink-soft truncate">
               {FONT_CATEGORY_LABELS[selectedFont.category]}
             </div>
           )}
         </div>
         <ChevronDown
           className={cn(
-            'w-4 h-4 text-gray-400 transition-transform',
+            'w-4 h-4 text-ink-faint transition-transform',
             isOpen && 'rotate-180'
           )}
         />
@@ -497,30 +499,31 @@ export const FontSelector = memo(function FontSelector({
           <motion.div
             className={cn(
               'absolute z-50 left-0 right-0 mt-1',
-              'bg-white dark:bg-gray-900 rounded-xl shadow-xl',
-              'border border-gray-200 dark:border-gray-700',
+              'bg-card rounded-xl shadow-paper',
+              'border border-line ',
               'overflow-hidden'
             )}
-            initial={{ opacity: 0, y: -10, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -10, scale: 0.95 }}
-            transition={{ duration: 0.15 }}
+            variants={fadeIn}
+            initial="hidden"
+            animate="show"
+            exit="hidden"
             role="listbox"
           >
             {/* 검색 */}
-            <div className="p-2 border-b border-gray-100 dark:border-gray-800">
+            <div className="p-2 border-b border-line ">
               <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-faint" />
                 <input
                   ref={searchInputRef}
                   type="text"
                   className={cn(
                     'w-full pl-9 pr-3 py-2 text-sm',
-                    'bg-gray-50 dark:bg-gray-800 rounded-lg',
-                    'border-none focus:outline-none focus:ring-2 focus:ring-pink-400',
-                    'placeholder:text-gray-400'
+                    'bg-paper-sunk rounded-lg',
+                    'border-none focus:outline-none focus:ring-2 focus:ring-outline',
+                    'placeholder:text-ink-faint'
                   )}
-                  placeholder="폰트 검색..."
+                  placeholder="글꼴 찾기"
+                  aria-label="글꼴 찾기"
                   value={searchQuery}
                   onChange={handleSearchChange}
                 />
@@ -529,7 +532,7 @@ export const FontSelector = memo(function FontSelector({
 
             {/* 카테고리 탭 */}
             {!searchQuery && (
-              <div className="p-2 border-b border-gray-100 dark:border-gray-800">
+              <div className="p-2 border-b border-line ">
                 <CategoryTabs
                   selectedCategory={category}
                   onSelect={setCategory}
@@ -540,12 +543,12 @@ export const FontSelector = memo(function FontSelector({
             {/* 폰트 목록 */}
             <div className="max-h-[300px] overflow-y-auto p-1">
               {filteredFonts.length === 0 ? (
-                <div className="py-8 text-center text-gray-500">
+                <div className="py-8 text-center text-ink-soft">
                   {searchQuery
-                    ? `"${searchQuery}" 검색 결과가 없습니다`
+                    ? `"${searchQuery}" 글꼴이 없어요`
                     : category === 'recent'
-                      ? '최근 사용한 폰트가 없습니다'
-                      : '폰트가 없습니다'}
+                      ? '최근 쓴 글꼴이 없어요'
+                      : '글꼴이 없어요'}
                 </div>
               ) : (
                 filteredFonts.map((font) => (
@@ -568,7 +571,7 @@ export const FontSelector = memo(function FontSelector({
 
             {/* 가중치 선택 (선택된 폰트가 있을 때) */}
             {selectedFont && onWeightChange && (
-              <div className="p-2 border-t border-gray-100 dark:border-gray-800">
+              <div className="p-2 border-t border-line ">
                 <WeightSelector
                   font={selectedFont}
                   value={weight}
