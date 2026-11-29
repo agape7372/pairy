@@ -357,8 +357,12 @@ export function convertToTemplate(
         return isLeft ? centerX < midX : centerX >= midX
       })
 
+      // 칸 범위는 그 쪽에만 있는 레이어로 잡는다 — 문서 폭 절반 이상을 덮는 바탕 · 띠는
+      // 가운데 기준으로 한쪽에 들어가 그 칸을 문서 전체로 키우므로 뺀다
+      const boxLayers = areaLayers.filter((l) => l.bounds.width < docWidth * 0.5)
+
       let minX = docWidth, minY = docHeight, maxX = 0, maxY = 0
-      areaLayers.forEach((l) => {
+      boxLayers.forEach((l) => {
         minX = Math.min(minX, l.bounds.left)
         minY = Math.min(minY, l.bounds.top)
         maxX = Math.max(maxX, l.bounds.right)

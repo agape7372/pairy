@@ -14,6 +14,7 @@
 
 import React, { memo, useCallback, useRef, useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
+import { fadeIn } from '@/lib/motion'
 import {
   Sparkles,
   Save,
@@ -204,16 +205,16 @@ export const StylePresetPicker = memo(function StylePresetPicker({
         type="button"
         onClick={() => setIsDropdownOpen(!isDropdownOpen)}
         className={cn(
-          'w-full flex items-center justify-between px-3 py-2 rounded-lg border transition-all',
+          'w-full flex items-center justify-between px-3 py-2 rounded-lg border transition-colors',
           isDropdownOpen
-            ? 'bg-pink-50 border-pink-200 text-pink-700'
-            : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:border-pink-300'
+            ? 'bg-paper-sunk border-line text-ink'
+            : 'bg-card border-line text-ink hover:border-outline'
         )}
       >
         <div className="flex items-center gap-2">
           <Sparkles className="w-4 h-4" />
           <span className="text-sm font-medium">
-            {selectedPresetName || '스타일 프리셋'}
+            {selectedPresetName || '저장한 스타일'}
           </span>
         </div>
         <ChevronDown
@@ -228,39 +229,42 @@ export const StylePresetPicker = memo(function StylePresetPicker({
       <AnimatePresence>
         {isDropdownOpen && (
           <motion.div
-            initial={{ opacity: 0, y: -4, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -4, scale: 0.95 }}
-            transition={{ duration: 0.15 }}
+            variants={fadeIn}
+            initial="hidden"
+            animate="show"
+            exit="hidden"
             className={cn(
               'absolute z-50 w-full mt-1 py-1',
-              'bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700',
-              'rounded-lg shadow-lg overflow-hidden'
+              'bg-card border border-line ',
+              'rounded-lg shadow-paper overflow-hidden'
             )}
           >
             {/* 프리셋 목록 */}
             <div className="max-h-[200px] overflow-y-auto">
               {customPresets.length === 0 ? (
-                <div className="px-3 py-4 text-center text-sm text-gray-400">
-                  저장된 프리셋이 없습니다
+                <div className="px-3 py-4 text-center text-sm text-ink-faint">
+                  저장한 스타일이 없어요
                 </div>
               ) : (
                 customPresets.map((preset) => (
-                  <button
+                  <div
                     key={preset.id}
-                    type="button"
-                    onClick={() => handleApplyPreset(preset)}
                     className={cn(
-                      'w-full flex items-center justify-between px-3 py-2 text-left transition-colors',
-                      'hover:bg-gray-50 dark:hover:bg-gray-700',
-                      selectedPresetId === preset.id && 'bg-pink-50 dark:bg-pink-900/20'
+                      'w-full flex items-center justify-between pr-3 transition-colors',
+                      'hover:bg-paper-sunk ',
+                      selectedPresetId === preset.id && 'bg-paper-sunk '
                     )}
                   >
-                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                    {/* 적용 · 지우기 단추를 나란히(단추 안에 단추를 넣지 않는다) */}
+                    <button
+                      type="button"
+                      onClick={() => handleApplyPreset(preset)}
+                      className="flex items-center gap-2 min-w-0 flex-1 py-2 pl-3 text-left"
+                    >
                       {/* 선택 체크 */}
                       <div className="w-4 h-4 flex-shrink-0">
                         {selectedPresetId === preset.id && (
-                          <Check className="w-4 h-4 text-pink-500" />
+                          <Check className="w-4 h-4 text-ink-soft" />
                         )}
                       </div>
 
@@ -271,27 +275,28 @@ export const StylePresetPicker = memo(function StylePresetPicker({
                       >
                         {preset.name}
                       </span>
-                    </div>
+                    </button>
 
                     {/* 삭제 버튼 */}
                     <button
                       type="button"
                       onClick={(e) => handleDeletePreset(e, preset.id)}
                       className={cn(
-                        'p-1 rounded text-gray-400 hover:text-red-500 hover:bg-red-50',
-                        'dark:hover:bg-red-900/20 transition-colors flex-shrink-0'
+                        'p-1 rounded text-ink-faint hover:text-error-dark hover:bg-paper-sunk',
+                        'transition-colors flex-shrink-0'
                       )}
-                      title="삭제"
+                      title="지우기"
+                      aria-label={`${preset.name} 지우기`}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
-                  </button>
+                  </div>
                 ))
               )}
             </div>
 
             {/* 구분선 */}
-            <div className="border-t border-gray-100 dark:border-gray-700 my-1" />
+            <div className="border-t border-line my-1" />
 
             {/* 새 프리셋 저장 */}
             {isSaveMode ? (
@@ -301,11 +306,12 @@ export const StylePresetPicker = memo(function StylePresetPicker({
                   type="text"
                   value={newPresetName}
                   onChange={(e) => setNewPresetName(e.target.value)}
-                  placeholder="프리셋 이름 입력"
+                  placeholder="스타일 이름"
+                  aria-label="스타일 이름"
                   className={cn(
                     'w-full px-2.5 py-1.5 text-sm',
-                    'bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-600',
-                    'rounded focus:outline-none focus:ring-2 focus:ring-pink-400'
+                    'bg-paper-sunk border border-line ',
+                    'rounded focus:outline-none focus:ring-2 focus:ring-outline'
                   )}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
@@ -323,7 +329,7 @@ export const StylePresetPicker = memo(function StylePresetPicker({
                       setIsSaveMode(false)
                       setNewPresetName('')
                     }}
-                    className="flex-1 px-2 py-1 text-xs text-gray-600 bg-gray-100 dark:bg-gray-700 rounded hover:bg-gray-200"
+                    className="flex-1 px-2 py-1 text-xs text-ink-soft bg-paper-sunk rounded hover:bg-line"
                   >
                     취소
                   </button>
@@ -334,8 +340,8 @@ export const StylePresetPicker = memo(function StylePresetPicker({
                     className={cn(
                       'flex-1 px-2 py-1 text-xs rounded flex items-center justify-center gap-1',
                       newPresetName.trim()
-                        ? 'bg-pink-500 text-white hover:bg-pink-600'
-                        : 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                        ? 'bg-sticker-pink text-on-sticker'
+                        : 'bg-line text-ink-faint cursor-not-allowed'
                     )}
                   >
                     <Plus className="w-3 h-3" />
@@ -349,7 +355,7 @@ export const StylePresetPicker = memo(function StylePresetPicker({
                 onClick={() => setIsSaveMode(true)}
                 className={cn(
                   'w-full flex items-center gap-2 px-3 py-2 text-sm',
-                  'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700',
+                  'text-ink-soft hover:bg-paper-sunk ',
                   'transition-colors'
                 )}
               >

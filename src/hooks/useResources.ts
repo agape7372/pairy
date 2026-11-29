@@ -8,7 +8,7 @@
  */
 
 import { useEffect, useState, useCallback } from 'react'
-import { createClient } from '@/lib/supabase/client'
+import { createClient, IS_DEMO_MODE } from '@/lib/supabase/client'
 import type { ResourceRow } from '@/types/database.types'
 import type { Resource, ResourceCategory, LicenseType, FileFormat } from '@/types/resources'
 
@@ -88,6 +88,10 @@ export function useResources() {
     try {
       setIsLoading(true)
       setError(null)
+      if (IS_DEMO_MODE) {
+        setResources([])
+        return
+      }
       const supabase = createClient()
       const { data, error: fetchError } = await supabase
         .from('resources')
@@ -96,7 +100,7 @@ export function useResources() {
       if (fetchError) throw fetchError
       setResources(((data ?? []) as unknown as ResourceRowWithAuthor[]).map(mapRowToResource))
     } catch (err) {
-      setError(err instanceof Error ? err : new Error('자료를 불러오지 못했습니다.'))
+      setError(err instanceof Error ? err : new Error('자료를 불러오지 못했어요'))
     } finally {
       setIsLoading(false)
     }
@@ -120,6 +124,7 @@ export function useResource(id: string | null) {
     ;(async () => {
       try {
         setIsLoading(true)
+        if (IS_DEMO_MODE) return
         const supabase = createClient()
         const { data } = await supabase
           .from('resources')
@@ -129,6 +134,9 @@ export function useResource(id: string | null) {
         if (!cancelled) {
           setResource(data ? mapRowToResource(data as unknown as ResourceRowWithAuthor) : null)
         }
+      } catch (err) {
+        // DB 가 죽어도 상세는 「없음」으로 버틴다(처리 안 된 rejection 방지).
+        console.warn('[useResource] 조회 실패:', err)
       } finally {
         if (!cancelled) setIsLoading(false)
       }
@@ -186,7 +194,7 @@ export async function createResource(
       const { data, error } = await supabase.storage
         .from('resources')
         .upload(path, blob, { cacheControl: '3600', upsert: false })
-      if (error) return { success: false, error: `미리보기 업로드 실패: ${error.message}` }
+      if (error) return { success: false, error: '올리지 못했어요. 다시 시도해 주세요' }
       thumbnailUrl = supabase.storage.from('resources').getPublicUrl(data.path).data.publicUrl
     }
 
@@ -198,14 +206,14 @@ export async function createResource(
       if (input.file.size > MAX_RESOURCE_FILE_MB * 1024 * 1024) {
         return {
           success: false,
-          error: `파일은 ${MAX_RESOURCE_FILE_MB}MB 이하만 업로드할 수 있어요. 대용량은 외부 배포 링크를 사용해주세요.`,
+          error: `${MAX_RESOURCE_FILE_MB}MB까지 올릴 수 있어요. 큰 파일은 링크로 올려 주세요`,
         }
       }
       const path = `${user.id}/files/${stamp}_${input.file.name}`
       const { data, error } = await supabase.storage
         .from('resources')
         .upload(path, input.file, { cacheControl: '3600', upsert: false })
-      if (error) return { success: false, error: `파일 업로드 실패: ${error.message}` }
+      if (error) return { success: false, error: '올리지 못했어요. 다시 시도해 주세요' }
       fileUrl = supabase.storage.from('resources').getPublicUrl(data.path).data.publicUrl
       fileName = input.file.name
       fileSizeKB = Math.round(input.file.size / 1024)
@@ -230,12 +238,13 @@ export async function createResource(
       .select('id')
       .single()
 
-    if (insertError) return { success: false, error: insertError.message }
+    if (insertError) return { success: false, error: '올리지 못했어요. 다시 시도해 주세요' }
     return { success: true, resourceId: inserted.id }
   } catch (err) {
+    console.error('[useResources] createResource error:', err)
     return {
       success: false,
-      error: err instanceof Error ? err.message : '게시 중 오류가 발생했습니다.',
+      error: '올리지 못했어요. 다시 시도해 주세요',
     }
   }
 }

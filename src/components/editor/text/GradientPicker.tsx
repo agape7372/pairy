@@ -1,13 +1,13 @@
 'use client'
 
 /**
- * Sprint 36: 그라디언트 피커
+ * Sprint 36: 그라데이션 피커
  *
  * 기능:
- * - 선형/방사형 그라디언트 선택
+ * - 선형/방사형 그라데이션 선택
  * - 각도 조절 (선형)
  * - 색상 정지점 추가/삭제/편집
- * - 프리셋 그라디언트
+ * - 프리셋 그라데이션
  * - 실시간 미리보기
  *
  * UX 원칙:
@@ -18,6 +18,7 @@
 
 import React, { memo, useCallback, useMemo, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
+import { fadeIn } from '@/lib/motion'
 import {
   Palette,
   Plus,
@@ -31,7 +32,7 @@ import { cn } from '@/lib/utils/cn'
 import type { TextGradient } from '@/types/template'
 
 // ============================================
-// 프리셋 그라디언트
+// 프리셋 그라데이션
 // ============================================
 
 interface GradientPreset {
@@ -146,7 +147,7 @@ const GRADIENT_PRESETS: GradientPreset[] = [
   },
   {
     id: 'radial-glow',
-    name: '글로우',
+    name: '빛 번짐',
     gradient: {
       type: 'radial',
       centerX: 0.5,
@@ -165,9 +166,9 @@ const GRADIENT_PRESETS: GradientPreset[] = [
 // ============================================
 
 interface GradientPickerProps {
-  /** 현재 그라디언트 (null이면 비활성화) */
+  /** 현재 그라데이션 (null이면 비활성화) */
   value: TextGradient | undefined
-  /** 그라디언트 변경 콜백 */
+  /** 그라데이션 변경 콜백 */
   onChange: (gradient: TextGradient | undefined) => void
   /** 클래스명 */
   className?: string
@@ -201,7 +202,7 @@ export const GradientPicker = memo(function GradientPicker({
   const [isExpanded, setIsExpanded] = useState(false)
   const [editingStopIndex, setEditingStopIndex] = useState<number | null>(null)
 
-  // 현재 그라디언트 또는 기본값
+  // 현재 그라데이션 또는 기본값
   const currentGradient: TextGradient = useMemo(() => value || {
     type: 'linear',
     angle: 45,
@@ -217,11 +218,12 @@ export const GradientPicker = memo(function GradientPicker({
 
   const handleToggle = useCallback(() => {
     if (value) {
-      // 그라디언트 비활성화
+      // 그라데이션 비활성화
       onChange(undefined)
     } else {
-      // 기본 그라디언트 활성화
+      // 기본 그라데이션 활성화 + 고르개를 바로 펼친다
       onChange(GRADIENT_PRESETS[0].gradient)
+      setIsExpanded(true)
     }
   }, [value, onChange])
 
@@ -311,23 +313,27 @@ export const GradientPicker = memo(function GradientPicker({
         <button
           type="button"
           onClick={handleToggle}
+          aria-pressed={!!value}
           className={cn(
-            'flex items-center gap-2 px-3 py-2 rounded-lg border transition-all',
+            'flex items-center gap-2 px-3 py-2 rounded-lg border transition-colors',
             value
-              ? 'bg-pink-500 text-white border-pink-500'
-              : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400 border-gray-200 dark:border-gray-700 hover:border-pink-300'
+              ? 'bg-sticker-pink text-on-sticker border-outline'
+              : 'bg-card text-ink-soft border-line hover:border-outline'
           )}
         >
           <Palette className="w-4 h-4" />
-          <span className="text-sm">그라디언트</span>
+          <span className="text-sm">그라데이션</span>
         </button>
 
         {value && (
-          <div
-            className="flex-1 h-8 rounded-lg border border-gray-200 dark:border-gray-700 cursor-pointer"
+          <button
+            type="button"
+            className="flex-1 h-8 rounded-lg border border-line cursor-pointer"
             style={{ background: previewCSS }}
             onClick={() => setIsExpanded(!isExpanded)}
-            title="클릭하여 편집"
+            aria-expanded={isExpanded}
+            aria-label="그라데이션 고치기"
+            title="고치기"
           />
         )}
       </div>
@@ -336,15 +342,15 @@ export const GradientPicker = memo(function GradientPicker({
       <AnimatePresence>
         {value && isExpanded && (
           <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            className="space-y-4 overflow-hidden"
+            variants={fadeIn}
+            initial="hidden"
+            animate="show"
+            exit="hidden"
+            className="space-y-4"
           >
-            {/* 프리셋 */}
+            {/* 견본 — 제목 없이 견본만(보면 안다) */}
             <div className="space-y-2">
-              <span className="text-xs text-gray-500">프리셋</span>
-              <div className="grid grid-cols-4 gap-2">
+              <div className="grid grid-cols-4 gap-2" role="group" aria-label="그라데이션 견본">
                 {GRADIENT_PRESETS.map((preset) => {
                   const isSelected = JSON.stringify(value) === JSON.stringify(preset.gradient)
                   return (
@@ -353,17 +359,17 @@ export const GradientPicker = memo(function GradientPicker({
                       type="button"
                       onClick={() => handlePresetSelect(preset)}
                       className={cn(
-                        'relative h-8 rounded-lg border-2 transition-all',
+                        'relative h-8 rounded-lg border-2 transition-colors',
                         isSelected
-                          ? 'border-pink-500 ring-2 ring-pink-200'
-                          : 'border-transparent hover:border-gray-300'
+                          ? 'border-outline ring-2 ring-outline'
+                          : 'border-transparent hover:border-outline'
                       )}
                       style={{ background: gradientToCSS(preset.gradient) }}
                       title={preset.name}
                     >
                       {isSelected && (
                         <div className="absolute inset-0 flex items-center justify-center bg-black/20 rounded-md">
-                          <Check className="w-4 h-4 text-white" />
+                          <Check className="w-4 h-4 rounded-full bg-card p-0.5 text-ink" />
                         </div>
                       )}
                     </button>
@@ -378,10 +384,10 @@ export const GradientPicker = memo(function GradientPicker({
                 type="button"
                 onClick={() => handleTypeChange('linear')}
                 className={cn(
-                  'flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-full border transition-all',
+                  'flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-full border transition-colors',
                   currentGradient.type === 'linear'
-                    ? 'bg-pink-500 text-white border-pink-500'
-                    : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400 border-gray-200 dark:border-gray-700'
+                    ? 'bg-sticker-pink text-on-sticker border-outline'
+                    : 'bg-card text-ink-soft border-line '
                 )}
               >
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -391,10 +397,10 @@ export const GradientPicker = memo(function GradientPicker({
                 type="button"
                 onClick={() => handleTypeChange('radial')}
                 className={cn(
-                  'flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-full border transition-all',
+                  'flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-full border transition-colors',
                   currentGradient.type === 'radial'
-                    ? 'bg-pink-500 text-white border-pink-500'
-                    : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400 border-gray-200 dark:border-gray-700'
+                    ? 'bg-sticker-pink text-on-sticker border-outline'
+                    : 'bg-card text-ink-soft border-line '
                 )}
               >
                 <Circle className="w-3.5 h-3.5" />
@@ -406,25 +412,26 @@ export const GradientPicker = memo(function GradientPicker({
             {currentGradient.type === 'linear' && (
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-gray-500">각도</span>
-                  <span className="text-xs text-gray-400">{currentGradient.angle ?? 0}°</span>
+                  <span className="text-xs text-ink-soft">각도</span>
+                  <span className="text-xs text-ink-faint">{currentGradient.angle ?? 0}°</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <input
                     type="range"
                     min={0}
                     max={360}
+                    aria-label="각도"
                     value={currentGradient.angle ?? 0}
                     onChange={(e) => handleAngleChange(parseInt(e.target.value))}
-                    className="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"
+                    className="flex-1 h-2 bg-line rounded-lg appearance-none cursor-pointer"
                   />
                   <button
                     type="button"
                     onClick={() => handleAngleChange((currentGradient.angle ?? 0) + 45)}
-                    className="p-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700"
+                    className="p-1.5 rounded-lg bg-paper-sunk hover:bg-line "
                     title="45° 회전"
                   >
-                    <RotateCw className="w-4 h-4 text-gray-600" />
+                    <RotateCw className="w-4 h-4 text-ink-soft" />
                   </button>
                 </div>
               </div>
@@ -433,16 +440,16 @@ export const GradientPicker = memo(function GradientPicker({
             {/* 색상 정지점 */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs text-gray-500">색상 정지점</span>
+                <span className="text-xs text-ink-soft">색 지점</span>
                 <button
                   type="button"
                   onClick={handleAddStop}
                   disabled={currentGradient.stops.length >= 8}
                   className={cn(
-                    'flex items-center gap-1 px-2 py-1 text-xs rounded-md transition-all',
+                    'flex items-center gap-1 px-2 py-1 text-xs rounded-md transition-colors',
                     currentGradient.stops.length >= 8
-                      ? 'text-gray-300 cursor-not-allowed'
-                      : 'text-pink-500 hover:bg-pink-50'
+                      ? 'text-ink-faint cursor-not-allowed'
+                      : 'text-ink-soft hover:bg-paper-sunk'
                   )}
                 >
                   <Plus className="w-3 h-3" />
@@ -450,9 +457,9 @@ export const GradientPicker = memo(function GradientPicker({
                 </button>
               </div>
 
-              {/* 그라디언트 바 */}
+              {/* 그라데이션 바 */}
               <div
-                className="relative h-6 rounded-lg border border-gray-200"
+                className="relative h-6 rounded-lg border border-line"
                 style={{ background: previewCSS }}
               >
                 {currentGradient.stops.map((stop, index) => (
@@ -461,14 +468,16 @@ export const GradientPicker = memo(function GradientPicker({
                     type="button"
                     onClick={() => setEditingStopIndex(editingStopIndex === index ? null : index)}
                     className={cn(
-                      'absolute top-1/2 -translate-y-1/2 w-4 h-4 rounded-full border-2 border-white shadow-md transition-transform',
-                      editingStopIndex === index && 'scale-125 ring-2 ring-pink-400'
+                      "absolute top-1/2 -translate-y-1/2 w-4 h-4 rounded-full border-2 border-card shadow-md before:absolute before:-inset-3.5 before:content-['']",
+                      editingStopIndex === index && 'ring-2 ring-outline'
                     )}
                     style={{
                       left: `calc(${stop.offset * 100}% - 8px)`,
                       backgroundColor: stop.color,
                     }}
                     title={`${Math.round(stop.offset * 100)}%`}
+                    aria-label={`색 지점 ${index + 1} (${Math.round(stop.offset * 100)}%)`}
+                    aria-pressed={editingStopIndex === index}
                   />
                 ))}
               </div>
@@ -477,43 +486,48 @@ export const GradientPicker = memo(function GradientPicker({
               <AnimatePresence>
                 {editingStopIndex !== null && (
                   <motion.div
-                    initial={{ opacity: 0, y: -10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -10 }}
-                    className="flex items-center gap-2 p-2 bg-gray-50 dark:bg-gray-800 rounded-lg"
+                    variants={fadeIn}
+                    initial="hidden"
+                    animate="show"
+                    exit="hidden"
+                    className="flex items-center gap-2 p-2 bg-paper-sunk rounded-lg"
                   >
                     <input
                       type="color"
                       value={currentGradient.stops[editingStopIndex].color}
                       onChange={(e) => handleStopColorChange(editingStopIndex, e.target.value)}
+                      aria-label="지점 색"
                       className="w-8 h-8 rounded cursor-pointer"
                     />
                     <input
                       type="text"
                       value={currentGradient.stops[editingStopIndex].color}
                       onChange={(e) => handleStopColorChange(editingStopIndex, e.target.value)}
-                      className="flex-1 px-2 py-1 text-sm bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded"
+                      className="flex-1 px-2 py-1 text-sm bg-card border border-line rounded"
                       placeholder="#000000"
+                      aria-label="지점 색 코드"
                     />
                     <div className="flex items-center gap-1">
                       <input
                         type="number"
                         min={0}
                         max={100}
+                        aria-label="지점 위치 (%)"
                         value={Math.round(currentGradient.stops[editingStopIndex].offset * 100)}
                         onChange={(e) =>
                           handleStopOffsetChange(editingStopIndex, parseInt(e.target.value) / 100)
                         }
-                        className="w-14 px-2 py-1 text-sm text-center bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded"
+                        className="w-14 px-2 py-1 text-sm text-center bg-card border border-line rounded"
                       />
-                      <span className="text-xs text-gray-400">%</span>
+                      <span className="text-xs text-ink-faint">%</span>
                     </div>
                     {currentGradient.stops.length > 2 && (
                       <button
                         type="button"
                         onClick={() => handleRemoveStop(editingStopIndex)}
-                        className="p-1.5 text-red-500 hover:bg-red-50 rounded"
-                        title="삭제"
+                        className="p-1.5 text-error-dark hover:bg-card rounded"
+                        title="지우기"
+                        aria-label="색 지점 지우기"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>

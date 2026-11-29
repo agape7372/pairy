@@ -1,0 +1,1170 @@
+{
+  "id": "pair-profile",
+  "name": "페어 프로필",
+  "description": "나이부터 한마디까지 나란히",
+  "category": "pair",
+  "thumbnail": "/templates/thumbnails/pair-profile.webp",
+  "author": "페어리",
+  "version": "3.0.0",
+  "tags": [
+    "프로필",
+    "커플",
+    "친구"
+  ],
+  "canvas": {
+    "width": 800,
+    "height": 1000,
+    "backgroundColor": "#FFF8F1",
+    "pixelRatio": 2
+  },
+  "colors": [
+    {
+      "key": "primaryColor",
+      "label": "A 색",
+      "defaultValue": "#FF9FB1"
+    },
+    {
+      "key": "secondaryColor",
+      "label": "B 색",
+      "defaultValue": "#84E2D0"
+    },
+    {
+      "key": "accentColor",
+      "label": "바탕",
+      "defaultValue": "#FFF8F1"
+    },
+    {
+      "key": "textColor",
+      "label": "글자",
+      "defaultValue": "#2E2226"
+    }
+  ],
+  "layers": {
+    "background": {
+      "type": "solid",
+      "color": "accentColor"
+    },
+    "overlays": [],
+    "slots": [
+      {
+        "id": "slot-a",
+        "name": "A 캐릭터",
+        "dataKey": "characterA",
+        "transform": {
+          "x": 80,
+          "y": 175,
+          "width": 250,
+          "height": 250
+        },
+        "mask": {
+          "type": "shape",
+          "shape": "circle"
+        },
+        "imageFit": "cover",
+        "placeholder": "/templates/placeholders/slot-a-1x1.svg",
+        "clickable": true
+      },
+      {
+        "id": "slot-b",
+        "name": "B 캐릭터",
+        "dataKey": "characterB",
+        "transform": {
+          "x": 470,
+          "y": 175,
+          "width": 250,
+          "height": 250
+        },
+        "mask": {
+          "type": "shape",
+          "shape": "circle"
+        },
+        "imageFit": "cover",
+        "placeholder": "/templates/placeholders/slot-b-1x1.svg",
+        "clickable": true
+      }
+    ],
+    "dynamicShapes": [
+      {
+        "id": "divider",
+        "type": "line",
+        "transform": {
+          "x": 400,
+          "y": 178,
+          "width": 0,
+          "height": 714
+        },
+        "stroke": {
+          "color": "textColor",
+          "width": 3,
+          "dashArray": [
+            0.5,
+            11
+          ],
+          "lineCap": "round",
+          "lineJoin": "round"
+        },
+        "opacity": 0.35
+      },
+      {
+        "id": "ring-a",
+        "type": "circle",
+        "transform": {
+          "x": 205,
+          "y": 300,
+          "width": 262,
+          "height": 262
+        },
+        "stroke": {
+          "color": "primaryColor",
+          "width": 12,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "ring-out-a",
+        "type": "circle",
+        "transform": {
+          "x": 205,
+          "y": 300,
+          "width": 275,
+          "height": 275
+        },
+        "stroke": {
+          "color": "textColor",
+          "width": 2.5,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "ring-in-a",
+        "type": "circle",
+        "transform": {
+          "x": 205,
+          "y": 300,
+          "width": 250,
+          "height": 250
+        },
+        "stroke": {
+          "color": "textColor",
+          "width": 2,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "deco-a",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 311 172 Q 316.28 190.72 335 196 Q 316.28 201.28 311 220 Q 305.72 201.28 287 196 Q 305.72 190.72 311 172 Z",
+        "fill": "#FFE08A",
+        "stroke": {
+          "color": "textColor",
+          "width": 2,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "name-line-a",
+        "type": "rect",
+        "transform": {
+          "x": 157,
+          "y": 510,
+          "width": 96,
+          "height": 6
+        },
+        "cornerRadius": 3,
+        "fill": "primaryColor"
+      },
+      {
+        "id": "pill-age-a",
+        "type": "rect",
+        "transform": {
+          "x": 40,
+          "y": 545,
+          "width": 112,
+          "height": 38
+        },
+        "cornerRadius": 19,
+        "fill": "primaryColor",
+        "stroke": {
+          "color": "textColor",
+          "width": 2,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "dots-age-a",
+        "type": "line",
+        "transform": {
+          "x": 164,
+          "y": 585,
+          "width": 206,
+          "height": 0
+        },
+        "stroke": {
+          "color": "textColor",
+          "width": 2.5,
+          "dashArray": [
+            0.5,
+            8
+          ],
+          "lineCap": "round",
+          "lineJoin": "round"
+        },
+        "opacity": 0.35
+      },
+      {
+        "id": "pill-height-a",
+        "type": "rect",
+        "transform": {
+          "x": 40,
+          "y": 607,
+          "width": 112,
+          "height": 38
+        },
+        "cornerRadius": 19,
+        "fill": "primaryColor",
+        "stroke": {
+          "color": "textColor",
+          "width": 2,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "dots-height-a",
+        "type": "line",
+        "transform": {
+          "x": 164,
+          "y": 647,
+          "width": 206,
+          "height": 0
+        },
+        "stroke": {
+          "color": "textColor",
+          "width": 2.5,
+          "dashArray": [
+            0.5,
+            8
+          ],
+          "lineCap": "round",
+          "lineJoin": "round"
+        },
+        "opacity": 0.35
+      },
+      {
+        "id": "pill-like-a",
+        "type": "rect",
+        "transform": {
+          "x": 40,
+          "y": 669,
+          "width": 112,
+          "height": 38
+        },
+        "cornerRadius": 19,
+        "fill": "primaryColor",
+        "stroke": {
+          "color": "textColor",
+          "width": 2,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "dots-like-a",
+        "type": "line",
+        "transform": {
+          "x": 164,
+          "y": 709,
+          "width": 206,
+          "height": 0
+        },
+        "stroke": {
+          "color": "textColor",
+          "width": 2.5,
+          "dashArray": [
+            0.5,
+            8
+          ],
+          "lineCap": "round",
+          "lineJoin": "round"
+        },
+        "opacity": 0.35
+      },
+      {
+        "id": "bubble-a",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 62 764 H 84 L 93 742 L 114 764 H 348 A 22 22 0 0 1 370 786 V 860 A 22 22 0 0 1 348 882 H 62 A 22 22 0 0 1 40 860 V 786 A 22 22 0 0 1 62 764 Z",
+        "fill": "#FFFDFA",
+        "stroke": {
+          "color": "textColor",
+          "width": 2.5,
+          "lineCap": "round",
+          "lineJoin": "round"
+        },
+        "shadow": {
+          "color": "#2E2226",
+          "blur": 0,
+          "offsetX": 0,
+          "offsetY": 5
+        }
+      },
+      {
+        "id": "ring-b",
+        "type": "circle",
+        "transform": {
+          "x": 595,
+          "y": 300,
+          "width": 262,
+          "height": 262
+        },
+        "stroke": {
+          "color": "secondaryColor",
+          "width": 12,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "ring-out-b",
+        "type": "circle",
+        "transform": {
+          "x": 595,
+          "y": 300,
+          "width": 275,
+          "height": 275
+        },
+        "stroke": {
+          "color": "textColor",
+          "width": 2.5,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "ring-in-b",
+        "type": "circle",
+        "transform": {
+          "x": 595,
+          "y": 300,
+          "width": 250,
+          "height": 250
+        },
+        "stroke": {
+          "color": "textColor",
+          "width": 2,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "deco-b",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 695 216.9 C 682.7 203.9 676.5 193.2 678.4 184.2 C 680.1 176.1 687.4 173 693.7 174.3 C 699.1 175.4 701.5 179.7 702.1 183.6 C 704.2 180.3 708.1 177.4 713.5 178.5 C 719.8 179.8 725.1 185.7 723.4 193.8 C 721.5 202.8 711.5 210.1 695 216.9 Z",
+        "fill": "#FFE08A",
+        "stroke": {
+          "color": "textColor",
+          "width": 2,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "name-line-b",
+        "type": "rect",
+        "transform": {
+          "x": 547,
+          "y": 510,
+          "width": 96,
+          "height": 6
+        },
+        "cornerRadius": 3,
+        "fill": "secondaryColor"
+      },
+      {
+        "id": "pill-age-b",
+        "type": "rect",
+        "transform": {
+          "x": 430,
+          "y": 545,
+          "width": 112,
+          "height": 38
+        },
+        "cornerRadius": 19,
+        "fill": "secondaryColor",
+        "stroke": {
+          "color": "textColor",
+          "width": 2,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "dots-age-b",
+        "type": "line",
+        "transform": {
+          "x": 554,
+          "y": 585,
+          "width": 206,
+          "height": 0
+        },
+        "stroke": {
+          "color": "textColor",
+          "width": 2.5,
+          "dashArray": [
+            0.5,
+            8
+          ],
+          "lineCap": "round",
+          "lineJoin": "round"
+        },
+        "opacity": 0.35
+      },
+      {
+        "id": "pill-height-b",
+        "type": "rect",
+        "transform": {
+          "x": 430,
+          "y": 607,
+          "width": 112,
+          "height": 38
+        },
+        "cornerRadius": 19,
+        "fill": "secondaryColor",
+        "stroke": {
+          "color": "textColor",
+          "width": 2,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "dots-height-b",
+        "type": "line",
+        "transform": {
+          "x": 554,
+          "y": 647,
+          "width": 206,
+          "height": 0
+        },
+        "stroke": {
+          "color": "textColor",
+          "width": 2.5,
+          "dashArray": [
+            0.5,
+            8
+          ],
+          "lineCap": "round",
+          "lineJoin": "round"
+        },
+        "opacity": 0.35
+      },
+      {
+        "id": "pill-like-b",
+        "type": "rect",
+        "transform": {
+          "x": 430,
+          "y": 669,
+          "width": 112,
+          "height": 38
+        },
+        "cornerRadius": 19,
+        "fill": "secondaryColor",
+        "stroke": {
+          "color": "textColor",
+          "width": 2,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "dots-like-b",
+        "type": "line",
+        "transform": {
+          "x": 554,
+          "y": 709,
+          "width": 206,
+          "height": 0
+        },
+        "stroke": {
+          "color": "textColor",
+          "width": 2.5,
+          "dashArray": [
+            0.5,
+            8
+          ],
+          "lineCap": "round",
+          "lineJoin": "round"
+        },
+        "opacity": 0.35
+      },
+      {
+        "id": "bubble-b",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 452 764 H 474 L 483 742 L 504 764 H 738 A 22 22 0 0 1 760 786 V 860 A 22 22 0 0 1 738 882 H 452 A 22 22 0 0 1 430 860 V 786 A 22 22 0 0 1 452 764 Z",
+        "fill": "#FFFDFA",
+        "stroke": {
+          "color": "textColor",
+          "width": 2.5,
+          "lineCap": "round",
+          "lineJoin": "round"
+        },
+        "shadow": {
+          "color": "#2E2226",
+          "blur": 0,
+          "offsetX": 0,
+          "offsetY": 5
+        }
+      },
+      {
+        "id": "spark-l",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 258 90 Q 261.08 100.92 272 104 Q 261.08 107.08 258 118 Q 254.92 107.08 244 104 Q 254.92 100.92 258 90 Z",
+        "fill": "primaryColor",
+        "stroke": {
+          "color": "textColor",
+          "width": 2,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "spark-r",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 542 90 Q 545.08 100.92 556 104 Q 545.08 107.08 542 118 Q 538.92 107.08 528 104 Q 538.92 100.92 542 90 Z",
+        "fill": "secondaryColor",
+        "stroke": {
+          "color": "textColor",
+          "width": 2,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "relation-pill",
+        "type": "rect",
+        "transform": {
+          "x": 285,
+          "y": 914,
+          "width": 230,
+          "height": 52
+        },
+        "cornerRadius": 26,
+        "fill": "#FFE08A",
+        "stroke": {
+          "color": "textColor",
+          "width": 2.5,
+          "lineCap": "round",
+          "lineJoin": "round"
+        },
+        "shadow": {
+          "color": "#2E2226",
+          "blur": 0,
+          "offsetX": 0,
+          "offsetY": 4
+        }
+      }
+    ],
+    "texts": [
+      {
+        "id": "name-a",
+        "dataKey": "nameA",
+        "transform": {
+          "x": 205,
+          "y": 476,
+          "width": 320,
+          "height": 56
+        },
+        "defaultValue": "이름",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Jua",
+          "fontSize": 40,
+          "color": "textColor"
+        },
+        "maxLength": 12,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 18,
+          "wordBreak": "keep-all"
+        }
+      },
+      {
+        "id": "label-age-a",
+        "dataKey": "label_ageA",
+        "transform": {
+          "x": 96,
+          "y": 565,
+          "width": 108,
+          "height": 30
+        },
+        "defaultValue": "나이",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Nanum Gothic",
+          "fontSize": 15,
+          "color": "textColor",
+          "fontWeight": "bold"
+        }
+      },
+      {
+        "id": "age-a",
+        "dataKey": "ageA",
+        "transform": {
+          "x": 271,
+          "y": 565,
+          "width": 198,
+          "height": 34
+        },
+        "defaultValue": "○○살",
+        "style": {
+          "align": "left",
+          "verticalAlign": "middle",
+          "fontFamily": "Nanum Gothic",
+          "fontSize": 19,
+          "color": "textColor",
+          "fontWeight": "bold"
+        },
+        "maxLength": 16,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 11,
+          "wordBreak": "keep-all"
+        }
+      },
+      {
+        "id": "label-height-a",
+        "dataKey": "label_heightA",
+        "transform": {
+          "x": 96,
+          "y": 627,
+          "width": 108,
+          "height": 30
+        },
+        "defaultValue": "키",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Nanum Gothic",
+          "fontSize": 15,
+          "color": "textColor",
+          "fontWeight": "bold"
+        }
+      },
+      {
+        "id": "height-a",
+        "dataKey": "heightA",
+        "transform": {
+          "x": 271,
+          "y": 627,
+          "width": 198,
+          "height": 34
+        },
+        "defaultValue": "○○○cm",
+        "style": {
+          "align": "left",
+          "verticalAlign": "middle",
+          "fontFamily": "Nanum Gothic",
+          "fontSize": 19,
+          "color": "textColor",
+          "fontWeight": "bold"
+        },
+        "maxLength": 16,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 11,
+          "wordBreak": "keep-all"
+        }
+      },
+      {
+        "id": "label-like-a",
+        "dataKey": "label_likeA",
+        "transform": {
+          "x": 96,
+          "y": 689,
+          "width": 108,
+          "height": 30
+        },
+        "defaultValue": "좋아하는 것",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Nanum Gothic",
+          "fontSize": 15,
+          "color": "textColor",
+          "fontWeight": "bold"
+        }
+      },
+      {
+        "id": "like-a",
+        "dataKey": "likeA",
+        "transform": {
+          "x": 271,
+          "y": 689,
+          "width": 198,
+          "height": 34
+        },
+        "defaultValue": "○○○",
+        "style": {
+          "align": "left",
+          "verticalAlign": "middle",
+          "fontFamily": "Nanum Gothic",
+          "fontSize": 19,
+          "color": "textColor",
+          "fontWeight": "bold"
+        },
+        "maxLength": 16,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 11,
+          "wordBreak": "keep-all"
+        }
+      },
+      {
+        "id": "quote-a",
+        "dataKey": "quoteA",
+        "transform": {
+          "x": 205,
+          "y": 823,
+          "width": 290,
+          "height": 96
+        },
+        "defaultValue": "한마디",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Gaegu",
+          "fontSize": 30,
+          "color": "textColor",
+          "fontWeight": "bold",
+          "lineHeight": 1.25
+        },
+        "maxLength": 40,
+        "multiline": true,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 16,
+          "wordBreak": "keep-all"
+        }
+      },
+      {
+        "id": "name-b",
+        "dataKey": "nameB",
+        "transform": {
+          "x": 595,
+          "y": 476,
+          "width": 320,
+          "height": 56
+        },
+        "defaultValue": "이름",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Jua",
+          "fontSize": 40,
+          "color": "textColor"
+        },
+        "maxLength": 12,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 18,
+          "wordBreak": "keep-all"
+        }
+      },
+      {
+        "id": "label-age-b",
+        "dataKey": "label_ageB",
+        "transform": {
+          "x": 486,
+          "y": 565,
+          "width": 108,
+          "height": 30
+        },
+        "defaultValue": "나이",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Nanum Gothic",
+          "fontSize": 15,
+          "color": "textColor",
+          "fontWeight": "bold"
+        }
+      },
+      {
+        "id": "age-b",
+        "dataKey": "ageB",
+        "transform": {
+          "x": 661,
+          "y": 565,
+          "width": 198,
+          "height": 34
+        },
+        "defaultValue": "○○살",
+        "style": {
+          "align": "left",
+          "verticalAlign": "middle",
+          "fontFamily": "Nanum Gothic",
+          "fontSize": 19,
+          "color": "textColor",
+          "fontWeight": "bold"
+        },
+        "maxLength": 16,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 11,
+          "wordBreak": "keep-all"
+        }
+      },
+      {
+        "id": "label-height-b",
+        "dataKey": "label_heightB",
+        "transform": {
+          "x": 486,
+          "y": 627,
+          "width": 108,
+          "height": 30
+        },
+        "defaultValue": "키",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Nanum Gothic",
+          "fontSize": 15,
+          "color": "textColor",
+          "fontWeight": "bold"
+        }
+      },
+      {
+        "id": "height-b",
+        "dataKey": "heightB",
+        "transform": {
+          "x": 661,
+          "y": 627,
+          "width": 198,
+          "height": 34
+        },
+        "defaultValue": "○○○cm",
+        "style": {
+          "align": "left",
+          "verticalAlign": "middle",
+          "fontFamily": "Nanum Gothic",
+          "fontSize": 19,
+          "color": "textColor",
+          "fontWeight": "bold"
+        },
+        "maxLength": 16,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 11,
+          "wordBreak": "keep-all"
+        }
+      },
+      {
+        "id": "label-like-b",
+        "dataKey": "label_likeB",
+        "transform": {
+          "x": 486,
+          "y": 689,
+          "width": 108,
+          "height": 30
+        },
+        "defaultValue": "좋아하는 것",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Nanum Gothic",
+          "fontSize": 15,
+          "color": "textColor",
+          "fontWeight": "bold"
+        }
+      },
+      {
+        "id": "like-b",
+        "dataKey": "likeB",
+        "transform": {
+          "x": 661,
+          "y": 689,
+          "width": 198,
+          "height": 34
+        },
+        "defaultValue": "○○○",
+        "style": {
+          "align": "left",
+          "verticalAlign": "middle",
+          "fontFamily": "Nanum Gothic",
+          "fontSize": 19,
+          "color": "textColor",
+          "fontWeight": "bold"
+        },
+        "maxLength": 16,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 11,
+          "wordBreak": "keep-all"
+        }
+      },
+      {
+        "id": "quote-b",
+        "dataKey": "quoteB",
+        "transform": {
+          "x": 595,
+          "y": 823,
+          "width": 290,
+          "height": 96
+        },
+        "defaultValue": "한마디",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Gaegu",
+          "fontSize": 30,
+          "color": "textColor",
+          "fontWeight": "bold",
+          "lineHeight": 1.25
+        },
+        "maxLength": 40,
+        "multiline": true,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 16,
+          "wordBreak": "keep-all"
+        }
+      },
+      {
+        "id": "kicker",
+        "dataKey": "kicker",
+        "transform": {
+          "x": 400,
+          "y": 52,
+          "width": 400,
+          "height": 24
+        },
+        "defaultValue": "PAIR PROFILE",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Nanum Gothic",
+          "fontSize": 14,
+          "color": "textColor",
+          "fontWeight": "bold",
+          "letterSpacing": 8
+        }
+      },
+      {
+        "id": "title",
+        "dataKey": "title",
+        "transform": {
+          "x": 400,
+          "y": 104,
+          "width": 240,
+          "height": 60
+        },
+        "defaultValue": "둘의 프로필",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Jua",
+          "fontSize": 48,
+          "color": "textColor"
+        },
+        "maxLength": 10,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 24,
+          "wordBreak": "keep-all"
+        }
+      },
+      {
+        "id": "relation",
+        "dataKey": "relation",
+        "transform": {
+          "x": 400,
+          "y": 941,
+          "width": 210,
+          "height": 40
+        },
+        "defaultValue": "둘의 관계",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Jua",
+          "fontSize": 25,
+          "color": "textColor"
+        },
+        "maxLength": 12,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 14,
+          "wordBreak": "keep-all"
+        }
+      }
+    ]
+  },
+  "inputFields": [
+    {
+      "key": "title",
+      "type": "text",
+      "label": "제목",
+      "placeholder": "둘의 프로필"
+    },
+    {
+      "key": "characterA",
+      "type": "image",
+      "label": "A 그림",
+      "slotId": "slot-a",
+      "required": true
+    },
+    {
+      "key": "nameA",
+      "type": "text",
+      "label": "이름",
+      "placeholder": "이름",
+      "slotId": "slot-a"
+    },
+    {
+      "key": "ageA",
+      "type": "text",
+      "label": "나이",
+      "placeholder": "○○살",
+      "slotId": "slot-a"
+    },
+    {
+      "key": "heightA",
+      "type": "text",
+      "label": "키",
+      "placeholder": "○○○cm",
+      "slotId": "slot-a"
+    },
+    {
+      "key": "likeA",
+      "type": "text",
+      "label": "좋아하는 것",
+      "placeholder": "○○○",
+      "slotId": "slot-a"
+    },
+    {
+      "key": "quoteA",
+      "type": "textarea",
+      "label": "한마디",
+      "placeholder": "한마디",
+      "slotId": "slot-a"
+    },
+    {
+      "key": "characterB",
+      "type": "image",
+      "label": "B 그림",
+      "slotId": "slot-b",
+      "required": true
+    },
+    {
+      "key": "nameB",
+      "type": "text",
+      "label": "이름",
+      "placeholder": "이름",
+      "slotId": "slot-b"
+    },
+    {
+      "key": "ageB",
+      "type": "text",
+      "label": "나이",
+      "placeholder": "○○살",
+      "slotId": "slot-b"
+    },
+    {
+      "key": "heightB",
+      "type": "text",
+      "label": "키",
+      "placeholder": "○○○cm",
+      "slotId": "slot-b"
+    },
+    {
+      "key": "likeB",
+      "type": "text",
+      "label": "좋아하는 것",
+      "placeholder": "○○○",
+      "slotId": "slot-b"
+    },
+    {
+      "key": "quoteB",
+      "type": "textarea",
+      "label": "한마디",
+      "placeholder": "한마디",
+      "slotId": "slot-b"
+    },
+    {
+      "key": "relation",
+      "type": "text",
+      "label": "관계",
+      "placeholder": "둘의 관계"
+    }
+  ],
+  "fonts": [
+    {
+      "family": "Jua",
+      "weights": [
+        "400"
+      ]
+    },
+    {
+      "family": "Nanum Gothic",
+      "weights": [
+        "700"
+      ]
+    },
+    {
+      "family": "Gaegu",
+      "weights": [
+        "700"
+      ]
+    }
+  ],
+  "exportSettings": {
+    "defaultScale": 2,
+    "formats": [
+      "png",
+      "jpg"
+    ],
+    "quality": 0.92
+  }
+}

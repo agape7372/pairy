@@ -1,36 +1,44 @@
 'use client'
 
 /**
- * 공유 페이지 클라이언트 컴포넌트
- * OG 미리보기 + 작품 표시
+ * /share/[shareId] — 종이 위에 작품 한 장 + 만든 사람 + 「나도 이 틀 채우기」.
  */
 
-import { useEffect, useState, useCallback, useRef } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
-import {
-  Eye,
-  Share2,
-  Download,
-  ArrowLeft,
-  Loader2,
-  AlertCircle,
-  Copy,
-  Check,
-  Twitter,
-  MessageCircle,
-  ExternalLink,
-  Heart,
-} from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import Image from 'next/image'
-import { Button, useToast } from '@/components/ui'
+import { Link2, Share } from 'lucide-react'
+import { Button, EmptyState, PairDots, useToast } from '@/components/ui'
+import { PersonAvatar } from '@/components/social/FollowList'
+import { Thumb } from '@/components/ui/template-card'
 import { useShareWork } from '@/hooks/useShareWork'
-import type { Work } from '@/types/database.types'
-import { cn } from '@/lib/utils/cn'
+import { createClient } from '@/lib/supabase/client'
+import { editorHref } from '@/lib/routes'
 import { copyToClipboard } from '@/lib/utils/clipboard'
+import type { Work } from '@/types/database.types'
 
 interface SharePageClientProps {
   shareId: string
+}
+
+interface Maker {
+  name: string
+  username: string | null
+  avatar: string | null
+}
+
+/** 만든 사람(이름 없는 둘러보기 계정 = 「손님」). 못 읽으면 null */
+async function fetchMaker(userId: string): Promise<Maker | null> {
+  try {
+    const { data } = await createClient()
+      .from('profiles')
+      .select('display_name, username, avatar_url')
+      .eq('id', userId)
+      .maybeSingle()
+    if (!data) return null
+    return { name: data.display_name || '손님', username: data.username, avatar: data.avatar_url }
+  } catch {
+    return null
+  }
 }
 
 export default function SharePageClient({ shareId }: SharePageClientProps) {
@@ -42,301 +50,122 @@ export default function SharePageClient({ shareId }: SharePageClientProps) {
   })
 
   const [work, setWork] = useState<Work | null>(null)
+  const [maker, setMaker] = useState<Maker | null>(null)
   const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [copied, setCopied] = useState(false)
-  const [showShareMenu, setShowShareMenu] = useState(false)
   const toast = useToast()
 
-  // 작품 로드 (shareId 변경 시에만 실행)
   useEffect(() => {
     let mounted = true
-
-    const loadWork = async () => {
+    ;(async () => {
       setIsLoading(true)
-      setError(null)
-
-      const { getSharedWork, incrementViewCount, error: hookError } = shareHookRef.current
+      const { getSharedWork, incrementViewCount } = shareHookRef.current
       const result = await getSharedWork(shareId)
-
       if (!mounted) return
-
-      if (result) {
-        setWork(result)
-        // 조회수 증가 (비동기, 결과 무시)
-        incrementViewCount(shareId)
-      } else {
-        setError(hookError || '작품을 찾을 수 없습니다.')
-      }
-
+      setWork(result)
       setIsLoading(false)
-    }
-
-    loadWork()
-
+      if (result) {
+        incrementViewCount(shareId) // 결과 무시
+        const m = await fetchMaker(result.user_id)
+        if (mounted) setMaker(m)
+      }
+    })()
     return () => {
       mounted = false
     }
   }, [shareId])
 
-  // 링크 복사
-  const handleCopyLink = useCallback(async () => {
-    const url = typeof window !== 'undefined'
-      ? window.location.href
-      : `/share/${shareId}`
+  if (isLoading) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <PairDots label="작품 불러오는 중" />
+      </div>
+    )
+  }
 
-    const success = await copyToClipboard(url)
-    if (success) {
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
-    } else {
-      toast.error('링크 복사에 실패했어요.')
-    }
-  }, [shareId, toast])
+  if (!work) {
+    return (
+      <div className="mx-auto max-w-[680px] px-4 py-16 md:px-8">
+        <EmptyState variant="works" title="작품을 찾을 수 없어요" actionLabel="홈으로" actionHref="/" />
+      </div>
+    )
+  }
 
-  // 트위터 공유
-  const handleShareTwitter = useCallback(() => {
-    const url = typeof window !== 'undefined' ? window.location.href : ''
-    const text = work?.title || 'Pairy에서 만든 작품을 확인해보세요!'
-    const shareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`
-    window.open(shareUrl, '_blank', 'width=600,height=400')
-  }, [work])
+  const templateId = work.builtin_template ?? work.template_id
+  const startHref = templateId ? editorHref(templateId) : '/editor/new'
+  const date = work.published_at
+    ? new Date(work.published_at).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' })
+    : null
 
-  // 카카오톡 공유 — SDK(앱 키) 없이는 직접 열기 불가.
-  // 모바일: OS 공유 시트(카카오톡 선택 가능) / 데스크톱: 링크 복사 폴백.
-  const handleShareKakao = useCallback(async () => {
+  const copy = async () => {
+    if (await copyToClipboard(window.location.href)) toast.success('링크를 복사했어요')
+    else toast.error('링크를 복사하지 못했어요')
+  }
+  const toX = () => {
+    const url = `https://twitter.com/intent/tweet?text=${encodeURIComponent(`${work.title} #페어리`)}&url=${encodeURIComponent(window.location.href)}`
+    window.open(url, '_blank', 'noopener,noreferrer,width=600,height=420')
+  }
+  // 모바일 공유 시트(카카오톡 등). 없으면 링크 복사
+  const shareSheet = async () => {
     if (navigator.share) {
       try {
-        await navigator.share({
-          title: work?.title || 'Pairy 작품',
-          text: 'Pairy에서 만든 작품을 확인해보세요!',
-          url: typeof window !== 'undefined' ? window.location.href : '',
-        })
+        await navigator.share({ title: work.title, url: window.location.href })
         return
       } catch (err) {
         if ((err as Error).name === 'AbortError') return
       }
     }
-    handleCopyLink()
-  }, [work, handleCopyLink])
-
-  // 로딩 상태
-  if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-primary-50 to-white">
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          className="text-center"
-        >
-          <Loader2 className="w-10 h-10 text-primary-400 animate-spin mx-auto mb-4" />
-          <p className="text-gray-500">작품을 불러오는 중...</p>
-        </motion.div>
-      </div>
-    )
+    copy()
   }
 
-  // 에러 상태
-  if (error || !work) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-primary-50 to-white">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="text-center max-w-md mx-auto px-4"
-        >
-          <div className="w-20 h-20 rounded-full bg-red-100 flex items-center justify-center mx-auto mb-6">
-            <AlertCircle className="w-10 h-10 text-error" />
-          </div>
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">
-            작품을 찾을 수 없어요
-          </h1>
-          <p className="text-gray-500 mb-6">
-            {error || '링크가 만료되었거나 삭제된 작품이에요.'}
-          </p>
-          <Link href="/">
-            <Button>
-              <ArrowLeft className="w-4 h-4 mr-2" />
-              홈으로 돌아가기
-            </Button>
-          </Link>
-        </motion.div>
-      </div>
-    )
-  }
+  const icon =
+    'inline-flex size-11 items-center justify-center rounded-full border-[1.5px] border-line bg-card text-ink-soft transition-[border-color,transform] duration-[80ms] ease-press hover:border-ink-faint hover:text-ink active:translate-y-px'
 
-  // 미리보기 이미지 URL
-  const previewImageUrl = work.og_image_url || work.thumbnail_url || '/og-default.png'
+  const makerRow = maker && (
+    <>
+      <PersonAvatar src={maker.avatar} size={36} />
+      <span className="truncate text-sm font-bold text-ink">{maker.name}</span>
+    </>
+  )
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-primary-50 to-white py-8 px-4">
-      <div className="max-w-2xl mx-auto">
-        {/* 헤더 */}
-        <motion.div
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="flex items-center justify-between mb-8"
-        >
-          <Link
-            href="/"
-            className="flex items-center gap-2 text-gray-600 hover:text-gray-900 transition-colors"
-          >
-            <ArrowLeft className="w-5 h-5" />
-            <span className="font-medium">Pairy</span>
-          </Link>
-
-          {/* 공유 버튼 */}
-          <div className="relative">
-            <Button
-              variant="secondary"
-              onClick={() => setShowShareMenu(!showShareMenu)}
-            >
-              <Share2 className="w-4 h-4 mr-2" />
-              공유하기
-            </Button>
-
-            <AnimatePresence>
-              {showShareMenu && (
-                <>
-                  <div
-                    className="fixed inset-0 z-10"
-                    onClick={() => setShowShareMenu(false)}
-                  />
-                  <motion.div
-                    initial={{ opacity: 0, scale: 0.95, y: -8 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.95, y: -8 }}
-                    className="absolute top-full right-0 mt-2 bg-white rounded-2xl shadow-lg border border-gray-100 p-2 z-20 min-w-[180px]"
-                  >
-                    <button
-                      onClick={handleCopyLink}
-                      className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-gray-50 rounded-xl transition-colors"
-                    >
-                      {copied ? (
-                        <Check className="w-5 h-5 text-success" />
-                      ) : (
-                        <Copy className="w-5 h-5 text-gray-500" />
-                      )}
-                      <span className="text-sm font-medium">
-                        {copied ? '복사됨!' : '링크 복사'}
-                      </span>
-                    </button>
-
-                    <button
-                      onClick={handleShareTwitter}
-                      className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-gray-50 rounded-xl transition-colors"
-                    >
-                      <Twitter className="w-5 h-5 text-[#1DA1F2]" />
-                      <span className="text-sm font-medium">트위터</span>
-                    </button>
-
-                    <button
-                      onClick={handleShareKakao}
-                      className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-gray-50 rounded-xl transition-colors"
-                    >
-                      <MessageCircle className="w-5 h-5 text-[#FEE500]" />
-                      <span className="text-sm font-medium">카카오톡</span>
-                    </button>
-                  </motion.div>
-                </>
+    <div>
+      <div className="mx-auto max-w-[560px] px-4 pb-16 pt-6 md:pb-20 md:pt-10">
+        <article className="overflow-hidden rounded-[28px] border-[1.5px] border-line bg-card shadow-paper">
+          <Thumb
+            src={work.og_image_url || work.thumbnail_url}
+            className="aspect-[4/5] rounded-none border-0 border-b-[1.5px] border-line"
+          />
+          <div className="p-5 md:p-7">
+            <h1 className="break-words text-[24px] font-extrabold leading-tight text-ink md:text-[28px]">{work.title}</h1>
+            <div className="mt-3 flex min-h-9 items-center justify-between gap-3">
+              {maker?.username ? (
+                <Link href={`/creator/${encodeURIComponent(maker.username)}`} className="flex min-w-0 items-center gap-2 hover:underline">
+                  {makerRow}
+                </Link>
+              ) : (
+                <span className="flex min-w-0 items-center gap-2">{makerRow}</span>
               )}
-            </AnimatePresence>
-          </div>
-        </motion.div>
-
-        {/* 메인 컨텐츠 */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-          className="bg-white rounded-3xl shadow-xl overflow-hidden"
-        >
-          {/* 작품 미리보기 이미지 */}
-          <div className="relative aspect-[4/5] bg-gray-100">
-            <Image
-              src={previewImageUrl}
-              alt={work.title}
-              fill
-              className="object-contain"
-              priority
-              onError={(e) => {
-                // 이미지 로드 실패 시 기본 이미지
-                const target = e.target as HTMLImageElement
-                target.src = '/og-default.png'
-              }}
-            />
-
-            {/* 조회수 뱃지 */}
-            <div className="absolute top-4 right-4 px-3 py-1.5 bg-black/50 backdrop-blur-sm rounded-full flex items-center gap-1.5">
-              <Eye className="w-4 h-4 text-white" />
-              <span className="text-sm font-medium text-white">
-                {work.view_count?.toLocaleString() || 0}
-              </span>
+              {date && <span className="shrink-0 text-[13px] text-ink-faint">{date}</span>}
             </div>
-          </div>
 
-          {/* 정보 섹션 */}
-          <div className="p-6">
-            <h1 className="text-2xl font-bold text-gray-900 mb-2">
-              {work.title}
-            </h1>
-
-            {work.published_at && (
-              <p className="text-sm text-gray-500 mb-6">
-                {new Date(work.published_at).toLocaleDateString('ko-KR', {
-                  year: 'numeric',
-                  month: 'long',
-                  day: 'numeric',
-                })} 공유됨
-              </p>
-            )}
-
-            {/* 액션 버튼들 */}
-            <div className="flex gap-3">
-              <Link href="/" className="flex-1">
-                <Button className="w-full" variant="primary">
-                  <Heart className="w-4 h-4 mr-2" />
-                  나도 만들기
-                </Button>
-              </Link>
-
-              <Button
-                variant="secondary"
-                onClick={handleCopyLink}
-                className="shrink-0"
-              >
-                {copied ? (
-                  <Check className="w-5 h-5" />
-                ) : (
-                  <Copy className="w-5 h-5" />
-                )}
-              </Button>
-            </div>
-          </div>
-        </motion.div>
-
-        {/* 앱 홍보 섹션 */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.3 }}
-          className="mt-8 text-center"
-        >
-          <p className="text-sm text-gray-500 mb-4">
-            Pairy로 나만의 커플 프로필을 만들어보세요
-          </p>
-          <Link href="/">
-            <Button variant="outline" size="sm">
-              <ExternalLink className="w-4 h-4 mr-2" />
-              Pairy 시작하기
+            <Button asChild size="lg" className="mt-6 w-full">
+              <Link href={startHref}>나도 이 틀 채우기</Link>
             </Button>
-          </Link>
-        </motion.div>
-
-        {/* 푸터 */}
-        <footer className="mt-12 text-center text-sm text-gray-400">
-          <p>© {new Date().getFullYear()} Pairy. All rights reserved.</p>
-        </footer>
+            <div className="mt-4 flex justify-center gap-2">
+              <button type="button" onClick={copy} aria-label="링크 복사" className={icon}>
+                <Link2 className="size-[18px]" aria-hidden="true" />
+              </button>
+              <button type="button" onClick={toX} aria-label="X에 공유" className={icon}>
+                <svg viewBox="0 0 24 24" className="size-4" fill="currentColor" aria-hidden="true">
+                  <path d="M17.75 3h3.07l-6.7 7.66L22 21h-6.17l-4.83-6.32L5.47 21H2.4l7.17-8.2L2 3h6.33l4.37 5.78L17.75 3Zm-1.08 16.2h1.7L7.4 4.73H5.58l11.09 14.47Z" />
+                </svg>
+              </button>
+              <button type="button" onClick={shareSheet} aria-label="다른 앱으로 공유" className={icon}>
+                <Share className="size-[18px]" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </article>
       </div>
     </div>
   )

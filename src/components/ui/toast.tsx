@@ -28,19 +28,12 @@ const toastIcons: Record<ToastType, typeof CheckCircle> = {
   info: Info,
 }
 
-// 토스트 스타일 — 디자인 시스템 시맨틱 토큰 사용 (다크모드는 [data-theme=dark] 토큰이 자동 적용)
-const toastStyles: Record<ToastType, string> = {
-  success: 'bg-success-light border-success/40 text-success-dark',
-  error: 'bg-error-light border-error/40 text-error-dark',
-  warning: 'bg-warning-light border-warning/40 text-warning-dark',
-  info: 'bg-info-light border-info/40 text-info-dark',
-}
-
+// 종이 쪽지: 카드 면 + 먹 외곽선, 상태는 아이콘 색으로만(글자는 먹).
 const toastIconStyles: Record<ToastType, string> = {
-  success: 'text-success',
-  error: 'text-error',
-  warning: 'text-warning',
-  info: 'text-info',
+  success: 'text-success-dark',
+  error: 'text-error-dark',
+  warning: 'text-warning-dark',
+  info: 'text-info-dark',
 }
 
 // 토스트 옵션 타입
@@ -150,9 +143,10 @@ function ToastContainer({
 }) {
   if (toasts.length === 0) return null
 
+  // 모바일은 아래 탭(64px) 위로 띄운다
   return (
     <div
-      className="fixed bottom-4 right-4 z-[100] flex flex-col gap-2 max-w-sm w-full pointer-events-none"
+      className="pointer-events-none fixed inset-x-4 bottom-[calc(80px+env(safe-area-inset-bottom))] z-[100] flex flex-col gap-2 md:inset-x-auto md:right-4 md:bottom-4 md:w-full md:max-w-sm"
       role="region"
       aria-label="알림"
     >
@@ -176,9 +170,8 @@ function ToastItem({
   return (
     <div
       className={cn(
-        'pointer-events-auto flex items-start gap-3 p-4 rounded-xl border shadow-lg',
-        'animate-slide-up backdrop-blur-sm',
-        toastStyles[toast.type]
+        'pointer-events-auto flex items-start gap-3 rounded-2xl border-[1.5px] p-4 shadow-sticker-sm',
+        'animate-paper-in bg-card border-outline text-ink'
       )}
       role="alert"
       aria-live="polite"
@@ -188,7 +181,7 @@ function ToastItem({
         {toast.title && (
           <p className="font-semibold text-sm">{toast.title}</p>
         )}
-        <p className={cn('text-sm', toast.title ? 'opacity-90' : 'font-medium')}>
+        <p className={cn('text-sm', toast.title ? 'text-ink-soft' : 'font-medium')}>
           {toast.message}
         </p>
         {toast.action && (
@@ -197,7 +190,7 @@ function ToastItem({
               toast.action?.onClick()
               onRemove(toast.id)
             }}
-            className="mt-2 text-sm font-medium underline hover:no-underline transition-all"
+            className="mt-2 text-sm font-bold underline underline-offset-2 hover:no-underline"
           >
             {toast.action.label}
           </button>
@@ -205,7 +198,7 @@ function ToastItem({
       </div>
       <button
         onClick={() => onRemove(toast.id)}
-        className="shrink-0 p-1 rounded-lg hover:bg-black/10 transition-colors"
+        className="-m-1 shrink-0 rounded-full p-2 text-ink-soft transition-colors hover:bg-paper-sunk hover:text-ink"
         aria-label="알림 닫기"
       >
         <X className="w-4 h-4" aria-hidden="true" />

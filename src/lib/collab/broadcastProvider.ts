@@ -54,6 +54,9 @@ export class BroadcastChannelProvider {
 
   isConnected = false
 
+  // 탭을 닫으면 React 정리가 안 돌아 퇴장 알림이 빠진다 → 다른 탭에 유령 참가자가 남는다.
+  private handlePageHide = () => this.disconnect()
+
   constructor(sessionId: string, user: CollabUser) {
     this.sessionId = sessionId
     this.user = user
@@ -72,6 +75,9 @@ export class BroadcastChannelProvider {
     }
 
     this.isConnected = true
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pagehide', this.handlePageHide)
+    }
 
     // 자신의 Presence 등록
     this.presence.set(this.user.id, {
@@ -100,6 +106,9 @@ export class BroadcastChannelProvider {
   /** 연결 해제 */
   disconnect(): void {
     if (!this.channel) return
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('pagehide', this.handlePageHide)
+    }
 
     // 퇴장 알림
     this.broadcast('presence-leave', {

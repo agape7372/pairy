@@ -1,18 +1,10 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { useNotifications } from '@/hooks/useNotifications'
-import {
-  Bell,
-  Heart,
-  MessageCircle,
-  Sparkles,
-  Crown,
-  Gift,
-  Check,
-  X,
-} from 'lucide-react'
+import { Bell, Crown, Heart, MessageCircle, Sparkles, UserPlus, X } from 'lucide-react'
+import { useNotifications, type NotificationItem } from '@/hooks/useNotifications'
+import { formatTimeAgo } from '@/lib/utils/editorUtils'
 import { cn } from '@/lib/utils/cn'
 
 // 알림 타입
@@ -28,29 +20,74 @@ export interface Notification {
   link?: string
 }
 
-const notificationIcons: Record<NotificationType, { icon: typeof Heart; color: string; bgColor: string }> = {
-  like: { icon: Heart, color: 'text-red-500', bgColor: 'bg-red-100' },
-  comment: { icon: MessageCircle, color: 'text-blue-500', bgColor: 'bg-blue-100' },
-  use: { icon: Sparkles, color: 'text-accent-500', bgColor: 'bg-accent-100' },
-  follow: { icon: Heart, color: 'text-pink-500', bgColor: 'bg-pink-100' },
-  system: { icon: Bell, color: 'text-gray-500', bgColor: 'bg-gray-100' },
-  premium: { icon: Crown, color: 'text-primary-500', bgColor: 'bg-primary-100' },
+const ICONS: Record<NotificationType, typeof Heart> = {
+  like: Heart,
+  comment: MessageCircle,
+  use: Sparkles,
+  follow: UserPlus,
+  system: Bell,
+  premium: Crown,
 }
 
-// 상대 시간 포맷
-function formatRelativeTime(dateStr: string): string {
-  const date = new Date(dateStr)
-  const now = new Date()
-  const diffMs = now.getTime() - date.getTime()
-  const diffMins = Math.floor(diffMs / (1000 * 60))
-  const diffHours = Math.floor(diffMs / (1000 * 60 * 60))
-  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24))
+/** 알림 한 줄(종 아래 판 · 알림 화면이 같이 쓴다). 링크가 있으면 링크, 없으면 단추 */
+export function NotificationRow({
+  item,
+  onOpen,
+  onRemove,
+}: {
+  item: NotificationItem
+  onOpen: () => void
+  onRemove?: () => void
+}) {
+  const Icon = ICONS[item.type] ?? Bell
+  const body = (
+    <>
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-line bg-paper-sunk text-ink-soft">
+        <Icon className="size-4" aria-hidden="true" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-1.5">
+          <span className="truncate text-xs font-bold text-ink-soft">{item.title}</span>
+          {!item.read && (
+            <span className="size-2 shrink-0 rounded-full border border-outline bg-sticker-pink">
+              <span className="sr-only">안 읽음</span>
+            </span>
+          )}
+        </span>
+        <span className="mt-0.5 line-clamp-2 text-sm text-ink">{item.message}</span>
+        <span className="mt-1 block text-xs text-ink-faint">{formatTimeAgo(item.createdAt)}</span>
+      </span>
+    </>
+  )
+  const rowClass = cn(
+    'flex w-full gap-3 px-4 py-3.5 text-left transition-colors hover:bg-paper-sunk',
+    onRemove && 'pr-12',
+    !item.read && 'bg-paper'
+  )
 
-  if (diffMins < 1) return '방금 전'
-  if (diffMins < 60) return `${diffMins}분 전`
-  if (diffHours < 24) return `${diffHours}시간 전`
-  if (diffDays < 7) return `${diffDays}일 전`
-  return date.toLocaleDateString('ko-KR', { month: 'short', day: 'numeric' })
+  return (
+    <li className="relative">
+      {item.link ? (
+        <Link href={item.link} onClick={onOpen} className={rowClass}>
+          {body}
+        </Link>
+      ) : (
+        <button type="button" onClick={onOpen} className={rowClass}>
+          {body}
+        </button>
+      )}
+      {onRemove && (
+        <button
+          type="button"
+          onClick={onRemove}
+          aria-label="알림 지우기"
+          className="absolute right-2 top-2.5 flex size-9 items-center justify-center rounded-full text-ink-faint hover:bg-line hover:text-ink"
+        >
+          <X className="size-4" aria-hidden="true" />
+        </button>
+      )}
+    </li>
+  )
 }
 
 interface NotificationPanelProps {
@@ -58,158 +95,104 @@ interface NotificationPanelProps {
   onClose: () => void
 }
 
-export function NotificationPanel({ isOpen, onClose }: NotificationPanelProps) {
-  // F-31 실배선: DB 트리거(팔로우/댓글/좋아요)가 기록한 알림을 조회 (데모는 빈 목록)
-  const {
-    notifications,
-    unreadCount,
-    markAsRead,
-    markAllAsRead,
-    removeNotification: removeById,
-  } = useNotifications()
-
-  const removeNotification = (id: string, e: React.MouseEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    void removeById(id)
-  }
+/** 종 아래 작은 판(제자리 불투명도) */
+function NotificationPanel({ isOpen, onClose }: NotificationPanelProps) {
+  const { notifications, unreadCount, markAsRead, markAllAsRead, removeNotification } = useNotifications()
 
   if (!isOpen) return null
 
   return (
-    <>
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 z-40"
-        onClick={onClose}
-      />
-
-      {/* Panel */}
-      <div className="absolute right-0 top-full mt-2 w-80 sm:w-96 bg-white rounded-[20px] shadow-xl border border-gray-200 z-50 animate-fade-in overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b border-gray-100">
-          <div className="flex items-center gap-2">
-            <h3 className="font-bold text-gray-900">알림</h3>
-            {unreadCount > 0 && (
-              <span className="px-2 py-0.5 bg-primary-400 text-white text-xs font-medium rounded-full">
-                {unreadCount}
-              </span>
-            )}
-          </div>
-          {unreadCount > 0 && (
-            <button
-              onClick={markAllAsRead}
-              className="text-xs text-primary-500 hover:underline"
-            >
-              모두 읽음
-            </button>
-          )}
-        </div>
-
-        {/* Notifications List */}
-        <div className="max-h-[400px] overflow-y-auto">
-          {notifications.length > 0 ? (
-            <div className="divide-y divide-gray-100">
-              {notifications.map((notification) => {
-                const iconInfo = notificationIcons[notification.type]
-                const Icon = iconInfo.icon
-
-                const content = (
-                  <div
-                    className={cn(
-                      'p-4 hover:bg-gray-50 transition-colors cursor-pointer relative group',
-                      !notification.read && 'bg-primary-50/30'
-                    )}
-                    onClick={() => markAsRead(notification.id)}
-                  >
-                    <div className="flex gap-3">
-                      <div className={cn(
-                        'w-10 h-10 rounded-full flex items-center justify-center shrink-0',
-                        iconInfo.bgColor
-                      )}>
-                        <Icon className={cn('w-5 h-5', iconInfo.color)} />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-0.5">
-                          <span className="text-xs font-medium text-gray-500">
-                            {notification.title}
-                          </span>
-                          {!notification.read && (
-                            <span className="w-2 h-2 bg-primary-400 rounded-full" />
-                          )}
-                        </div>
-                        <p className="text-sm text-gray-700 line-clamp-2">
-                          {notification.message}
-                        </p>
-                        <p className="text-xs text-gray-400 mt-1">
-                          {formatRelativeTime(notification.createdAt)}
-                        </p>
-                      </div>
-                      <button
-                        onClick={(e) => removeNotification(notification.id, e)}
-                        className="absolute top-3 right-3 p-1 opacity-0 group-hover:opacity-100 hover:bg-gray-200 rounded-full transition-all"
-                      >
-                        <X className="w-4 h-4 text-gray-400" />
-                      </button>
-                    </div>
-                  </div>
-                )
-
-                return notification.link ? (
-                  <Link key={notification.id} href={notification.link} onClick={onClose}>
-                    {content}
-                  </Link>
-                ) : (
-                  <div key={notification.id}>{content}</div>
-                )
-              })}
-            </div>
-          ) : (
-            <div className="py-12 text-center">
-              <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-gray-100 flex items-center justify-center">
-                <Bell className="w-8 h-8 text-gray-400" />
-              </div>
-              <p className="text-gray-500">알림이 없어요</p>
-            </div>
-          )}
-        </div>
-
-        {/* Footer */}
-        {notifications.length > 0 && (
-          <div className="p-3 border-t border-gray-100 text-center">
-            <Link
-              href="/my/notifications"
-              onClick={onClose}
-              className="text-sm text-primary-700 hover:underline"
-            >
-              모든 알림 보기
-            </Link>
-          </div>
+    <div
+      role="dialog"
+      aria-label="알림"
+      className="absolute right-0 top-full z-50 mt-2 w-[min(360px,calc(100vw-32px))] animate-paper-in overflow-hidden rounded-[20px] border-[1.5px] border-outline bg-card shadow-paper"
+    >
+      <div className="flex h-12 items-center justify-between border-b border-line px-4">
+        <p className="flex items-center gap-2 text-[15px] font-bold text-ink">
+          알림
+          {unreadCount > 0 && <span className="text-sm tabular-nums text-ink-faint">{unreadCount}</span>}
+        </p>
+        {unreadCount > 0 && (
+          <button
+            type="button"
+            onClick={() => void markAllAsRead()}
+            className="-mr-2 h-9 rounded-full px-2 text-sm font-bold text-ink-soft hover:text-ink"
+          >
+            모두 읽음
+          </button>
         )}
       </div>
-    </>
+
+      {notifications.length > 0 ? (
+        <ul className="max-h-[400px] divide-y divide-line overflow-y-auto">
+          {notifications.map((n) => (
+            <NotificationRow
+              key={n.id}
+              item={n}
+              onOpen={() => {
+                void markAsRead(n.id)
+                if (n.link) onClose()
+              }}
+              onRemove={() => void removeNotification(n.id)}
+            />
+          ))}
+        </ul>
+      ) : (
+        <p className="py-12 text-center text-sm text-ink-soft">알림이 없어요</p>
+      )}
+
+      {notifications.length > 0 && (
+        <Link
+          href="/my/notifications"
+          onClick={onClose}
+          className="flex h-11 items-center justify-center border-t border-line text-sm font-bold text-ink-soft hover:text-ink"
+        >
+          모든 알림
+        </Link>
+      )}
+    </div>
   )
 }
 
-// 알림 벨 버튼 컴포넌트
 interface NotificationBellProps {
   className?: string
 }
 
+/** 머리의 종 + 안 읽은 수 배지(분홍 스티커 · 먹 글자) */
 export function NotificationBell({ className }: NotificationBellProps) {
   const [isOpen, setIsOpen] = useState(false)
   const { unreadCount } = useNotifications()
+  const boxRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!isOpen) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setIsOpen(false)
+    const onDown = (e: PointerEvent) => {
+      if (!boxRef.current?.contains(e.target as Node)) setIsOpen(false)
+    }
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('pointerdown', onDown)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('pointerdown', onDown)
+    }
+  }, [isOpen])
 
   return (
-    <div className={cn('relative', className)}>
+    <div ref={boxRef} className={cn('relative', className)}>
       <button
-        onClick={() => setIsOpen(!isOpen)}
-        className="relative p-2 hover:bg-gray-100 rounded-full transition-colors"
+        type="button"
+        onClick={() => setIsOpen((v) => !v)}
         aria-label="알림"
+        aria-expanded={isOpen}
+        className={cn(
+          'relative flex size-11 items-center justify-center rounded-full text-ink-soft transition-colors hover:bg-paper-sunk hover:text-ink',
+          isOpen && 'bg-paper-sunk text-ink'
+        )}
       >
-        <Bell className="w-5 h-5 text-gray-600" />
+        <Bell className="size-5" aria-hidden="true" />
         {unreadCount > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 bg-primary-400 text-white text-xs font-bold rounded-full flex items-center justify-center">
+          <span className="absolute right-1 top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-[1.5px] border-outline bg-sticker-pink px-1 text-[11px] font-bold leading-none tabular-nums text-on-sticker">
             {unreadCount > 99 ? '99+' : unreadCount}
           </span>
         )}

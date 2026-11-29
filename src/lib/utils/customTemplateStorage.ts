@@ -39,6 +39,13 @@ export interface CustomTemplate {
     slotId: string
     label: string
     type: 'text' | 'image'
+    /** 글 자리 상자(문서 좌표 · 왼위 기준). 없으면 칸 안에 줄 세운다(옛 저장본) */
+    x?: number
+    y?: number
+    width?: number
+    height?: number
+    /** 처음 보이는 글(PSD 글 레이어 내용) */
+    defaultValue?: string
   }>
   /** 레이어 이미지 데이터 */
   layers?: Array<{
@@ -150,11 +157,11 @@ export function saveCustomTemplate(
     if (saveStorageData(data)) {
       return { success: true, templateId: newTemplate.id }
     } else {
-      return { success: false, error: '저장에 실패했습니다.' }
+      return { success: false, error: '저장하지 못했어요. 다시 시도해 주세요' }
     }
   } catch (err) {
     console.error('Save template error:', err)
-    return { success: false, error: '저장 중 오류가 발생했습니다.' }
+    return { success: false, error: '저장하지 못했어요. 다시 시도해 주세요' }
   }
 }
 
@@ -196,6 +203,16 @@ export function deleteCustomTemplate(id: string): boolean {
   return saveStorageData(data)
 }
 
+/** 글 자리 상자. 네 값이 다 있고 크기가 양수일 때만 */
+function readFieldBox(
+  field: CustomTemplate['fields'][number]
+): { x: number; y: number; width: number; height: number } | null {
+  const { x, y, width, height } = field
+  if (!isFiniteNumber(x) || !isFiniteNumber(y) || !isFiniteNumber(width) || !isFiniteNumber(height)) return null
+  if (width <= 0 || height <= 0) return null
+  return { x, y, width, height }
+}
+
 /**
  * 커스텀 템플릿을 에디터용 TemplateConfig로 변환
  */
@@ -207,9 +224,10 @@ export function convertToTemplateConfig(template: CustomTemplate): TemplateConfi
     id: slot.id,
     name: slot.label,
     dataKey: `slot_${index}_image`, // 데이터 바인딩 키
+    // ImageSlotRenderer 는 x · y 를 왼위로 읽는다(내장 틀 json 과 같다)
     transform: {
-      x: slot.x + slot.width / 2, // 중심 좌표
-      y: slot.y + slot.height / 2,
+      x: slot.x,
+      y: slot.y,
       width: slot.width,
       height: slot.height,
       rotation: 0,
@@ -217,34 +235,48 @@ export function convertToTemplateConfig(template: CustomTemplate): TemplateConfi
     imageFit: 'cover' as const,
     border: {
       width: 2,
-      color: '#6366f1',
+      color: '#2E2226', // 먹색 선(DESIGN §2)
       style: 'dashed' as const,
     },
   }))
 
-  // 텍스트 설정 변환
+  // 텍스트 설정 변환 — TextFieldRenderer 는 x · y 를 상자 가운데로 읽는다
   const textConfigs: TextField[] = fields
     .filter((f) => f.type === 'text')
     .map((field, index) => {
-      // 해당 슬롯 찾기
-      const slot = slots.find((s) => s.id === field.slotId)
-      const x = slot ? slot.x + slot.width / 2 : canvasSize.width / 2
-      const y = slot ? slot.y + (index + 1) * 30 : canvasSize.height / 2
+      const box = readFieldBox(field)
+      let transform: TextField['transform']
+      let fontSize = 16
+      if (box) {
+        transform = {
+          x: box.x + box.width / 2,
+          y: box.y + box.height / 2,
+          width: box.width,
+          height: box.height,
+          rotation: 0,
+        }
+        // 글 레이어 높이 ≈ 한 줄 높이
+        fontSize = Math.min(72, Math.max(12, Math.round(box.height * 0.75)))
+      } else {
+        // 좌표 없는 옛 저장본: 칸 안에 줄 세운다
+        const slot = slots.find((s) => s.id === field.slotId)
+        transform = {
+          x: slot ? slot.x + slot.width / 2 : canvasSize.width / 2,
+          y: slot ? slot.y + (index + 1) * 30 : canvasSize.height / 2,
+          width: 200,
+          height: 30,
+          rotation: 0,
+        }
+      }
 
       return {
         id: field.id,
         dataKey: field.id,
-        defaultValue: field.label,
-        transform: {
-          x,
-          y,
-          width: 200,
-          height: 30,
-          rotation: 0,
-        },
+        defaultValue: field.defaultValue || field.label,
+        transform,
         style: {
           fontFamily: 'Pretendard',
-          fontSize: 16,
+          fontSize,
           fontWeight: 'normal' as const,
           fontStyle: 'normal' as const,
           color: '#333333',
@@ -271,10 +303,10 @@ export function convertToTemplateConfig(template: CustomTemplate): TemplateConfi
     ...slots.map((slot, index) => ({
       key: `slot_${index}_image`,
       type: 'image' as const,
-      label: slot.label,
+      label: `${slot.label} 그림`, // 내장 틀의 「A 그림」과 같은 꼴(카드 머리의 칸 이름과 겹쳐 보이지 않게)
       slotId: slot.id,
     })),
-    // 텍스트 입력
+    // 텍스트 입력 — 칸에 딸린 글은 그 칸 카드 안에 묶인다(안 묶으면 글 탭에 「이름」이 칸 수만큼 줄 선다)
     ...fields
       .filter((f) => f.type === 'text')
       .map((f) => ({
@@ -282,6 +314,7 @@ export function convertToTemplateConfig(template: CustomTemplate): TemplateConfi
         type: 'text' as const,
         label: f.label,
         placeholder: f.label,
+        ...(slots.some((s) => s.id === f.slotId) ? { slotId: f.slotId } : {}),
       })),
   ]
 
@@ -348,7 +381,7 @@ function readCanvasSize(
 
 function parseDatabaseSlots(value: unknown): CustomTemplate['slots'] {
   if (!Array.isArray(value)) {
-    throw new Error('템플릿 슬롯 데이터가 올바르지 않습니다')
+    throw new Error('작업 파일이 올바르지 않아요')
   }
 
   return value.map((item, index) => {
@@ -362,7 +395,7 @@ function parseDatabaseSlots(value: unknown): CustomTemplate['slots'] {
       !isFiniteNumber(item.height) ||
       item.height <= 0
     ) {
-      throw new Error(`템플릿 슬롯 ${index + 1}의 형식이 올바르지 않습니다`)
+      throw new Error('작업 파일이 올바르지 않아요')
     }
 
     return {
@@ -379,10 +412,10 @@ function parseDatabaseSlots(value: unknown): CustomTemplate['slots'] {
 function parseDatabaseFields(value: unknown): CustomTemplate['fields'] {
   if (value === undefined) return []
   if (!Array.isArray(value)) {
-    throw new Error('템플릿 필드 데이터가 올바르지 않습니다')
+    throw new Error('작업 파일이 올바르지 않아요')
   }
 
-  return value.map((item, index) => {
+  return value.map((item) => {
     if (
       !isRecord(item) ||
       typeof item.id !== 'string' ||
@@ -390,7 +423,7 @@ function parseDatabaseFields(value: unknown): CustomTemplate['fields'] {
       typeof item.label !== 'string' ||
       (item.type !== 'text' && item.type !== 'image')
     ) {
-      throw new Error(`템플릿 필드 ${index + 1}의 형식이 올바르지 않습니다`)
+      throw new Error('작업 파일이 올바르지 않아요')
     }
 
     return {
@@ -398,6 +431,14 @@ function parseDatabaseFields(value: unknown): CustomTemplate['fields'] {
       slotId: item.slotId,
       label: item.label,
       type: item.type,
+      // 글 자리 좌표는 선택 칸 — 숫자가 아니면 버리고 옛 방식(줄 세우기)으로
+      ...(isFiniteNumber(item.x) &&
+      isFiniteNumber(item.y) &&
+      isFiniteNumber(item.width) &&
+      isFiniteNumber(item.height)
+        ? { x: item.x, y: item.y, width: item.width, height: item.height }
+        : {}),
+      ...(typeof item.defaultValue === 'string' ? { defaultValue: item.defaultValue } : {}),
     }
   })
 }
@@ -405,10 +446,10 @@ function parseDatabaseFields(value: unknown): CustomTemplate['fields'] {
 function parseDatabaseLayers(value: unknown): CustomTemplate['layers'] {
   if (value === undefined) return undefined
   if (!Array.isArray(value)) {
-    throw new Error('템플릿 레이어 데이터가 올바르지 않습니다')
+    throw new Error('작업 파일이 올바르지 않아요')
   }
 
-  return value.map((item, index) => {
+  return value.map((item) => {
     if (
       !isRecord(item) ||
       typeof item.id !== 'string' ||
@@ -419,7 +460,7 @@ function parseDatabaseLayers(value: unknown): CustomTemplate['layers'] {
       !isFiniteNumber(item.height) ||
       typeof item.visible !== 'boolean'
     ) {
-      throw new Error(`템플릿 레이어 ${index + 1}의 형식이 올바르지 않습니다`)
+      throw new Error('작업 파일이 올바르지 않아요')
     }
 
     return {
@@ -445,13 +486,13 @@ export function convertDatabaseTemplateToConfig(
   template: DatabaseTemplateSource
 ): TemplateConfig {
   if (!isRecord(template.editor_data)) {
-    throw new Error('템플릿 편집 데이터가 비어 있습니다')
+    throw new Error('작업 파일이 올바르지 않아요')
   }
 
   const editorData = template.editor_data
   const slots = parseDatabaseSlots(editorData.slots)
   if (slots.length === 0) {
-    throw new Error('편집 가능한 슬롯이 없는 템플릿입니다')
+    throw new Error('그림 칸이 없는 틀이에요')
   }
 
   const tags = Array.isArray(editorData.tags)

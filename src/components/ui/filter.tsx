@@ -280,7 +280,7 @@ const FilterDropdown = forwardRef<HTMLDivElement, FilterDropdownProps>(
           className={cn(
             'flex items-center justify-between gap-2',
             'w-full px-3 py-2',
-            'bg-white border border-gray-200 rounded-lg',
+            'bg-card border border-line rounded-lg',
             'text-sm text-gray-700',
             'hover:border-primary-200',
             'focus:outline-none focus:ring-2 focus:ring-primary-200',
@@ -308,7 +308,7 @@ const FilterDropdown = forwardRef<HTMLDivElement, FilterDropdownProps>(
           <div
             className={cn(
               'absolute z-50 top-full left-0 right-0 mt-1',
-              'bg-white border border-gray-200 rounded-lg shadow-lg',
+              'bg-card border border-line rounded-lg shadow-lg',
               'py-1 max-h-60 overflow-auto',
               'animate-scale-in'
             )}
@@ -451,7 +451,7 @@ const FilterBar = forwardRef<HTMLDivElement, FilterBarProps>(
                 placeholder="검색..."
                 className={cn(
                   'w-full pl-9 pr-4 py-2',
-                  'bg-white border border-gray-200 rounded-lg',
+                  'bg-card border border-line rounded-lg',
                   'text-sm placeholder:text-gray-400',
                   'focus:outline-none focus:ring-2 focus:ring-primary-200 focus:border-primary-300',
                   'transition-all duration-200'
@@ -467,7 +467,7 @@ const FilterBar = forwardRef<HTMLDivElement, FilterBarProps>(
               className={cn(
                 'flex items-center gap-2',
                 'px-3 py-2',
-                'bg-white border border-gray-200 rounded-lg',
+                'bg-card border border-line rounded-lg',
                 'text-sm text-gray-600',
                 'hover:bg-gray-50',
                 'transition-all duration-200',
@@ -599,7 +599,7 @@ const SortDropdown = forwardRef<HTMLDivElement, SortDropdownProps>(
           className={cn(
             'flex items-center gap-2',
             'px-3 py-2',
-            'bg-white border border-gray-200 rounded-lg',
+            'bg-card border border-line rounded-lg',
             'text-sm',
             'hover:border-gray-300',
             'focus:outline-none focus:ring-2 focus:ring-primary-200',
@@ -621,7 +621,7 @@ const SortDropdown = forwardRef<HTMLDivElement, SortDropdownProps>(
           <div
             className={cn(
               'absolute z-50 top-full right-0 mt-1',
-              'bg-white border border-gray-200 rounded-lg shadow-lg',
+              'bg-card border border-line rounded-lg shadow-lg',
               'py-1 min-w-[120px]',
               'animate-scale-in'
             )}

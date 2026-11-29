@@ -10,6 +10,7 @@ import { Group, Image, Rect, Transformer } from 'react-konva'
 import { useImage } from '@/hooks/useKonvaImage'
 import type { StickerLayer } from '@/types/sticker'
 import type Konva from 'konva'
+import { CANVAS_THEME, transformerSizing } from './canvasTheme'
 
 interface StickerRendererProps {
   sticker: StickerLayer
@@ -17,6 +18,8 @@ interface StickerRendererProps {
   onClick?: (stickerId: string) => void
   onTransformEnd?: (stickerId: string, transform: Partial<StickerLayer['transform']>) => void
   editable?: boolean
+  /** 변형 핸들 크기(캔버스 단위) */
+  handleSize?: number
 }
 
 export const StickerRenderer = memo(function StickerRenderer({
@@ -25,6 +28,7 @@ export const StickerRenderer = memo(function StickerRenderer({
   onClick,
   onTransformEnd,
   editable = true,
+  handleSize,
 }: StickerRendererProps) {
   const { transform, imageUrl, opacity = 1, flipX = false, flipY = false } = sticker
   const groupRef = useRef<Konva.Group>(null)
@@ -82,10 +86,16 @@ export const StickerRenderer = memo(function StickerRenderer({
   // 이미지가 로드되지 않으면 렌더링하지 않음
   if (!image) return null
 
+  const sizing = transformerSizing(handleSize)
+  // 폰 · 축소 화면에선 핸들이 스티커만큼 커져 스티커를 덮는다(누르면 옮기는 대신 크기가 바뀐다) → 핸들을 바깥으로 민다
+  const padding =
+    Math.min(transform.width, transform.height) < sizing.anchorSize * 3 ? sizing.anchorSize / 2 : 0
+
   return (
     <>
       <Group
         ref={groupRef}
+        id={`sticker:${sticker.id}`}
         x={transform.x}
         y={transform.y}
         width={transform.width}
@@ -117,7 +127,7 @@ export const StickerRenderer = memo(function StickerRenderer({
             y={-4}
             width={transform.width + 8}
             height={transform.height + 8}
-            stroke="#3B82F6"
+            stroke={CANVAS_THEME.selectStroke}
             strokeWidth={2}
             dash={[4, 2]}
             listening={false}
@@ -143,6 +153,11 @@ export const StickerRenderer = memo(function StickerRenderer({
             }
             return newBox
           }}
+          {...sizing}
+          padding={padding}
+          borderStroke={CANVAS_THEME.selectStroke}
+          anchorFill={CANVAS_THEME.handleFill}
+          anchorStroke={CANVAS_THEME.handleStroke}
         />
       )}
     </>

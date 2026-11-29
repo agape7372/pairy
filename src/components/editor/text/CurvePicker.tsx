@@ -15,6 +15,7 @@
 
 import React, { memo, useCallback, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
+import { fadeIn } from '@/lib/motion'
 import {
   Minus,
   ArrowUpFromLine,
@@ -52,7 +53,7 @@ const CURVE_OPTIONS: {
     type: 'none',
     label: '없음',
     icon: <Minus className="w-4 h-4" />,
-    description: '직선 텍스트',
+    description: '곧은 글',
   },
   {
     type: 'arc-up',
@@ -206,10 +207,10 @@ export const CurvePicker = memo(function CurvePicker({
             type="button"
             onClick={() => handleTypeChange(option.type)}
             className={cn(
-              'flex flex-col items-center justify-center p-2 rounded-lg border transition-all',
+              'flex flex-col items-center justify-center p-2 rounded-lg border transition-colors',
               currentCurve.type === option.type
-                ? 'bg-pink-50 border-pink-300 text-pink-600'
-                : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:border-pink-200'
+                ? 'bg-paper-sunk border-outline text-ink'
+                : 'bg-card border-line text-ink-soft hover:border-line'
             )}
             title={option.description}
           >
@@ -236,16 +237,17 @@ export const CurvePicker = memo(function CurvePicker({
       <AnimatePresence>
         {currentCurve.type !== 'none' && value && (
           <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            className="space-y-3 overflow-hidden"
+            variants={fadeIn}
+            initial="hidden"
+            animate="show"
+            exit="hidden"
+            className="space-y-3"
           >
             {/* 강도 슬라이더 */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs text-gray-500">강도</span>
-                <span className="text-xs text-gray-400">
+                <span className="text-xs text-ink-soft">강도</span>
+                <span className="text-xs text-ink-faint">
                   {Math.round(currentCurve.strength * 100)}%
                 </span>
               </div>
@@ -253,9 +255,10 @@ export const CurvePicker = memo(function CurvePicker({
                 type="range"
                 min={0}
                 max={100}
+                aria-label="휘는 강도"
                 value={currentCurve.strength * 100}
                 onChange={(e) => handleStrengthChange(parseInt(e.target.value) / 100)}
-                className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"
+                className="w-full h-2 bg-line rounded-lg appearance-none cursor-pointer"
               />
             </div>
 
@@ -263,8 +266,8 @@ export const CurvePicker = memo(function CurvePicker({
             {currentCurve.type === 'wave' && (
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-gray-500">파동 주기</span>
-                  <span className="text-xs text-gray-400">
+                  <span className="text-xs text-ink-soft">물결 주기</span>
+                  <span className="text-xs text-ink-faint">
                     {currentCurve.waveFrequency ?? 2}
                   </span>
                 </div>
@@ -273,15 +276,16 @@ export const CurvePicker = memo(function CurvePicker({
                   min={1}
                   max={5}
                   step={0.5}
+                  aria-label="물결 주기"
                   value={currentCurve.waveFrequency ?? 2}
                   onChange={(e) => handleWaveFrequencyChange(parseFloat(e.target.value))}
-                  className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"
+                  className="w-full h-2 bg-line rounded-lg appearance-none cursor-pointer"
                 />
               </div>
             )}
 
             {/* 실시간 미리보기 */}
-            <div className="p-3 bg-gray-50 dark:bg-gray-800 rounded-lg">
+            <div className="p-3 bg-paper-sunk rounded-lg">
               <svg
                 width="100%"
                 height="40"
@@ -290,7 +294,8 @@ export const CurvePicker = memo(function CurvePicker({
               >
                 <path
                   d={generatePreviewPath(currentCurve.type, currentCurve.strength, 200, 40)}
-                  stroke="#EC4899"
+                  stroke="currentColor"
+                  className="text-ink-soft"
                   strokeWidth="2"
                   fill="none"
                 />
@@ -299,9 +304,9 @@ export const CurvePicker = memo(function CurvePicker({
                   x="100"
                   y="35"
                   textAnchor="middle"
-                  className="text-[10px] fill-gray-400"
+                  className="text-[10px] fill-ink-faint"
                 >
-                  텍스트 미리보기
+                  글 미리 보기
                 </text>
               </svg>
             </div>

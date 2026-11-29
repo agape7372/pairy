@@ -166,6 +166,16 @@ describe('canvasEditorStore', () => {
     ).toBe(40)
   })
 
+  it('같은 것을 다시 골라도 고를 때마다 센다(사이드바 탭 전환 신호)', () => {
+    const { loadTemplate, selectText } = useCanvasEditorStore.getState()
+    loadTemplate(mockTemplateConfig)
+
+    const before = useCanvasEditorStore.getState().selectionNonce
+    selectText('text-1')
+    selectText('text-1')
+    expect(useCanvasEditorStore.getState().selectionNonce).toBe(before + 2)
+  })
+
   it('should expose pending history and committed index changes reactively', () => {
     jest.useFakeTimers()
     const historyStates: Array<[boolean, number, number]> = []

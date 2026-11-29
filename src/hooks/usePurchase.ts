@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useState, useRef } from 'react'
 import { loadTossPayments, ANONYMOUS } from '@tosspayments/tosspayments-sdk'
 import { createClient, IS_DEMO_MODE } from '@/lib/supabase/client'
+import { authHeaders } from '@/lib/auth/session'
 import { useMarketplaceStore, PricingType, Purchase } from '@/stores/marketplaceStore'
 
 interface TemplateForPurchase {
@@ -77,7 +78,7 @@ export function usePurchase(template: TemplateForPurchase): UsePurchaseReturn {
 
     if (hasPurchased) {
       purchasingRef.current = false
-      setError('이미 구매한 템플릿입니다.')
+      setError('이미 구매한 틀이에요')
       return null
     }
 
@@ -138,7 +139,7 @@ export function usePurchase(template: TemplateForPurchase): UsePurchaseReturn {
 
       const res = await fetch('/api/payments/prepare', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
         body: JSON.stringify({ templateId: template.id }),
       })
       if (!res.ok) {
@@ -162,7 +163,7 @@ export function usePurchase(template: TemplateForPurchase): UsePurchaseReturn {
       // requestPayment 성공 시 리다이렉트 — 이후 코드는 실행되지 않음.
       return null
     } catch (err) {
-      const message = err instanceof Error ? err.message : '구매 중 오류가 발생했습니다.'
+      const message = err instanceof Error ? err.message : '구매하지 못했어요'
       // 사용자가 결제창을 닫은 경우는 조용히 무시
       if (!/사용자.*취소|cancel/i.test(message)) {
         setError(message)
@@ -181,11 +182,6 @@ export function usePurchase(template: TemplateForPurchase): UsePurchaseReturn {
     purchaseTemplate,
     error,
   }
-}
-
-// 무료 템플릿 여부 확인
-export function useIsFreeTemplate(pricingType: PricingType): boolean {
-  return pricingType === 'free'
 }
 
 // 가격 포맷팅

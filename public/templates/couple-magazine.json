@@ -1,476 +1,631 @@
 {
-  "id": "couple-magazine-v1",
-  "name": "Magazine Cover Style",
-  "description": "A stylish magazine cover layout for character pairs. Features dynamic colors and elegant typography.",
+  "id": "couple-magazine",
+  "name": "매거진 표지",
+  "description": "잡지 표지처럼 둘을 나란히",
   "category": "pair",
-  "thumbnail": "/templates/thumbnails/couple-magazine.png",
-  "author": "Pairy Official",
-  "version": "2.0.0",
-  "tags": ["magazine", "elegant", "couple", "portrait"],
-
+  "thumbnail": "/templates/thumbnails/couple-magazine.webp",
+  "author": "페어리",
+  "version": "3.0.0",
+  "tags": [
+    "커플",
+    "표지"
+  ],
   "canvas": {
     "width": 800,
     "height": 1000,
-    "backgroundColor": "#FFFFFF",
+    "backgroundColor": "#FFF8F1",
     "pixelRatio": 2
   },
-
   "colors": [
     {
       "key": "primaryColor",
-      "label": "Primary Color",
-      "defaultValue": "#FFD9D9"
+      "label": "A 색",
+      "defaultValue": "#FF9FB1"
     },
     {
       "key": "secondaryColor",
-      "label": "Secondary Color",
-      "defaultValue": "#D7FAFA"
+      "label": "B 색",
+      "defaultValue": "#84E2D0"
     },
     {
       "key": "accentColor",
-      "label": "Accent Color",
-      "defaultValue": "#FF6B6B"
+      "label": "바탕",
+      "defaultValue": "#FFF8F1"
     },
     {
       "key": "textColor",
-      "label": "Text Color",
-      "defaultValue": "#3D3636"
+      "label": "글자",
+      "defaultValue": "#2E2226"
     }
   ],
-
   "layers": {
     "background": {
-      "type": "gradient",
-      "gradient": {
-        "type": "linear",
-        "angle": 135,
-        "colors": [
-          { "offset": 0, "color": "primaryColor" },
-          { "offset": 1, "color": "secondaryColor" }
-        ]
-      }
+      "type": "solid",
+      "color": "accentColor"
     },
-
+    "overlays": [],
     "slots": [
       {
         "id": "slot-char-a",
-        "name": "Character A",
+        "name": "A 캐릭터",
         "dataKey": "characterA",
         "transform": {
-          "x": 50,
-          "y": 150,
-          "width": 320,
-          "height": 450,
-          "rotation": 0
+          "x": 40,
+          "y": 236,
+          "width": 356,
+          "height": 475
         },
         "mask": {
           "type": "shape",
-          "shape": "roundedRect",
-          "cornerRadius": 24
+          "shape": "rect"
         },
         "imageFit": "cover",
-        "border": {
-          "width": 4,
-          "color": "primaryColor",
-          "style": "solid"
-        },
-        "shadow": {
-          "color": "rgba(0,0,0,0.15)",
-          "blur": 20,
-          "offsetX": 0,
-          "offsetY": 8
-        },
-        "placeholder": "/templates/placeholders/character-placeholder.svg",
+        "placeholder": "/templates/placeholders/slot-a-3x4.svg",
         "clickable": true
       },
       {
         "id": "slot-char-b",
-        "name": "Character B",
+        "name": "B 캐릭터",
         "dataKey": "characterB",
         "transform": {
-          "x": 430,
-          "y": 150,
-          "width": 320,
-          "height": 450,
-          "rotation": 0
+          "x": 404,
+          "y": 236,
+          "width": 356,
+          "height": 475
         },
         "mask": {
           "type": "shape",
-          "shape": "roundedRect",
-          "cornerRadius": 24
+          "shape": "rect"
         },
         "imageFit": "cover",
-        "border": {
-          "width": 4,
-          "color": "secondaryColor",
-          "style": "solid"
-        },
-        "shadow": {
-          "color": "rgba(0,0,0,0.15)",
-          "blur": 20,
-          "offsetX": 0,
-          "offsetY": 8
-        },
-        "placeholder": "/templates/placeholders/character-placeholder.svg",
+        "placeholder": "/templates/placeholders/slot-b-3x4.svg",
         "clickable": true
       }
     ],
-
     "dynamicShapes": [
       {
-        "id": "header-bar",
+        "id": "rule-top",
         "type": "rect",
         "transform": {
-          "x": 0,
-          "y": 0,
-          "width": 800,
-          "height": 120
+          "x": 40,
+          "y": 180,
+          "width": 720,
+          "height": 3
         },
+        "fill": "textColor"
+      },
+      {
+        "id": "rule-top-2",
+        "type": "rect",
+        "transform": {
+          "x": 40,
+          "y": 187,
+          "width": 720,
+          "height": 1
+        },
+        "fill": "textColor"
+      },
+      {
+        "id": "tag-a",
+        "type": "rect",
+        "transform": {
+          "x": 56,
+          "y": 684,
+          "width": 214,
+          "height": 54
+        },
+        "cornerRadius": 27,
         "fill": "primaryColor",
-        "opacity": 0.95
-      },
-      {
-        "id": "footer-bar",
-        "type": "rect",
-        "transform": {
-          "x": 0,
-          "y": 880,
-          "width": 800,
-          "height": 120
+        "stroke": {
+          "color": "textColor",
+          "width": 2.5,
+          "lineCap": "round",
+          "lineJoin": "round"
         },
-        "fill": "secondaryColor",
-        "opacity": 0.95
-      },
-      {
-        "id": "heart-center",
-        "type": "path",
-        "transform": {
-          "x": 350,
-          "y": 350,
-          "width": 100,
-          "height": 100
-        },
-        "pathData": "M50 88.9C25 88.9 0 63.9 0 38.9C0 13.9 25 0 50 25C75 0 100 13.9 100 38.9C100 63.9 75 88.9 50 88.9Z",
-        "fill": "accentColor",
         "shadow": {
-          "color": "rgba(255,107,107,0.3)",
-          "blur": 12,
+          "color": "#2E2226",
+          "blur": 0,
           "offsetX": 0,
           "offsetY": 4
         }
       },
       {
-        "id": "divider-dots",
+        "id": "tag-b",
+        "type": "rect",
+        "transform": {
+          "x": 530,
+          "y": 684,
+          "width": 214,
+          "height": 54
+        },
+        "cornerRadius": 27,
+        "fill": "secondaryColor",
+        "stroke": {
+          "color": "textColor",
+          "width": 2.5,
+          "lineCap": "round",
+          "lineJoin": "round"
+        },
+        "shadow": {
+          "color": "#2E2226",
+          "blur": 0,
+          "offsetX": 0,
+          "offsetY": 4
+        }
+      },
+      {
+        "id": "amp-badge",
         "type": "circle",
         "transform": {
           "x": 400,
-          "y": 730,
-          "width": 8,
-          "height": 8
+          "y": 452,
+          "width": 86,
+          "height": 86
         },
-        "fill": "accentColor"
+        "fill": "#FFE08A",
+        "stroke": {
+          "color": "textColor",
+          "width": 2.5,
+          "lineCap": "round",
+          "lineJoin": "round"
+        },
+        "shadow": {
+          "color": "#2E2226",
+          "blur": 0,
+          "offsetX": 0,
+          "offsetY": 4
+        }
+      },
+      {
+        "id": "bar-a",
+        "type": "rect",
+        "transform": {
+          "x": 40,
+          "y": 772,
+          "width": 6,
+          "height": 58
+        },
+        "fill": "primaryColor"
+      },
+      {
+        "id": "bar-b",
+        "type": "rect",
+        "transform": {
+          "x": 754,
+          "y": 772,
+          "width": 6,
+          "height": 58
+        },
+        "fill": "secondaryColor"
+      },
+      {
+        "id": "rule-bottom",
+        "type": "rect",
+        "transform": {
+          "x": 40,
+          "y": 930,
+          "width": 720,
+          "height": 1
+        },
+        "fill": "textColor",
+        "opacity": 0.5
+      },
+      {
+        "id": "barcode",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 640 944 H 644 V 978 H 640 Z M 649 944 H 651 V 978 H 649 Z M 653 944 H 655 V 978 H 653 Z M 660 944 H 662 V 978 H 660 Z M 665 944 H 671 V 978 H 665 Z M 674 944 H 678 V 978 H 674 Z M 683 944 H 689 V 978 H 683 Z M 692 944 H 694 V 978 H 692 Z M 697 944 H 700 V 978 H 697 Z M 703 944 H 705 V 978 H 703 Z M 710 944 H 712 V 978 H 710 Z M 717 944 H 719 V 978 H 717 Z M 722 944 H 725 V 978 H 722 Z M 728 944 H 731 V 978 H 728 Z M 734 944 H 738 V 978 H 734 Z M 741 944 H 747 V 978 H 741 Z M 749 944 H 751 V 978 H 749 Z M 754 944 H 760 V 978 H 754 Z",
+        "fill": "textColor"
+      },
+      {
+        "id": "burst",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 779 292 L 768.3 300.2 L 775.6 311.5 L 762.7 315.5 L 765.7 328.6 L 752.2 328 L 750.5 341.4 L 738.1 336.2 L 731.9 348.1 L 722 339 L 712.1 348.1 L 705.9 336.2 L 693.5 341.4 L 691.8 328 L 678.3 328.6 L 681.3 315.5 L 668.4 311.5 L 675.7 300.2 L 665 292 L 675.7 283.8 L 668.4 272.5 L 681.3 268.5 L 678.3 255.4 L 691.8 256 L 693.5 242.6 L 705.9 247.8 L 712.1 235.9 L 722 245 L 731.9 235.9 L 738.1 247.8 L 750.5 242.6 L 752.2 256 L 765.7 255.4 L 762.7 268.5 L 775.6 272.5 L 768.3 283.8 Z",
+        "fill": "#FFE08A",
+        "stroke": {
+          "color": "textColor",
+          "width": 2.5,
+          "lineCap": "round",
+          "lineJoin": "round"
+        },
+        "shadow": {
+          "color": "#2E2226",
+          "blur": 0,
+          "offsetX": 0,
+          "offsetY": 4
+        }
       }
     ],
-
     "texts": [
+      {
+        "id": "issue",
+        "dataKey": "issueLabel",
+        "transform": {
+          "x": 160,
+          "y": 40,
+          "width": 240,
+          "height": 24
+        },
+        "defaultValue": "PAIR ISSUE",
+        "style": {
+          "align": "left",
+          "verticalAlign": "middle",
+          "fontFamily": "Nanum Gothic",
+          "fontSize": 13,
+          "color": "textColor",
+          "fontWeight": "bold",
+          "letterSpacing": 5
+        }
+      },
+      {
+        "id": "date",
+        "dataKey": "date",
+        "transform": {
+          "x": 600,
+          "y": 40,
+          "width": 320,
+          "height": 24
+        },
+        "defaultValue": "2026 겨울호",
+        "style": {
+          "align": "right",
+          "verticalAlign": "middle",
+          "fontFamily": "Nanum Gothic",
+          "fontSize": 14,
+          "color": "textColor",
+          "fontWeight": "bold",
+          "letterSpacing": 2
+        },
+        "maxLength": 16,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 10,
+          "wordBreak": "keep-all"
+        }
+      },
       {
         "id": "title",
         "dataKey": "title",
         "transform": {
           "x": 400,
-          "y": 55,
-          "width": 700,
-          "height": 60
+          "y": 116,
+          "width": 720,
+          "height": 120
         },
-        "defaultValue": "OUR STORY",
-        "placeholder": "Enter title...",
+        "defaultValue": "우리 둘",
         "style": {
-          "fontFamily": "Playfair Display, Georgia, serif",
-          "fontSize": 48,
-          "fontWeight": "bold",
-          "color": "#FFFFFF",
           "align": "center",
           "verticalAlign": "middle",
-          "letterSpacing": 4,
-          "textTransform": "uppercase"
+          "fontFamily": "Nanum Myeongjo",
+          "fontSize": 112,
+          "color": "textColor",
+          "fontWeight": "bold",
+          "letterSpacing": 18
         },
-        "effects": {
-          "shadow": {
-            "color": "rgba(0,0,0,0.25)",
-            "blur": 6,
-            "offsetX": 2,
-            "offsetY": 2
-          }
-        },
-        "maxLength": 30
+        "maxLength": 12,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 40,
+          "wordBreak": "keep-all"
+        }
       },
       {
         "id": "subtitle",
         "dataKey": "subtitle",
         "transform": {
           "x": 400,
-          "y": 95,
-          "width": 600,
+          "y": 212,
+          "width": 720,
           "height": 30
         },
-        "defaultValue": "",
-        "placeholder": "Subtitle (optional)",
+        "defaultValue": "두 사람의 모든 것",
         "style": {
-          "fontFamily": "Inter, sans-serif",
-          "fontSize": 14,
-          "fontWeight": "400",
-          "color": "#FFFFFF",
           "align": "center",
-          "letterSpacing": 2,
-          "textTransform": "uppercase"
+          "verticalAlign": "middle",
+          "fontFamily": "Nanum Gothic",
+          "fontSize": 15,
+          "color": "textColor",
+          "fontWeight": "bold",
+          "letterSpacing": 5
         },
-        "maxLength": 50
+        "maxLength": 30,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 11,
+          "wordBreak": "keep-all"
+        }
+      },
+      {
+        "id": "amp",
+        "dataKey": "ampMark",
+        "transform": {
+          "x": 400,
+          "y": 455,
+          "width": 80,
+          "height": 80
+        },
+        "defaultValue": "&",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Nanum Myeongjo",
+          "fontSize": 48,
+          "color": "textColor",
+          "fontWeight": "bold"
+        }
       },
       {
         "id": "name-a",
         "dataKey": "nameA",
         "transform": {
-          "x": 210,
-          "y": 620,
-          "width": 300,
-          "height": 40
+          "x": 163,
+          "y": 711,
+          "width": 186,
+          "height": 44
         },
-        "defaultValue": "",
-        "placeholder": "Name A",
+        "defaultValue": "이름",
         "style": {
-          "fontFamily": "Pretendard, Inter, sans-serif",
-          "fontSize": 24,
-          "fontWeight": "600",
-          "color": "textColor",
-          "align": "center"
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Jua",
+          "fontSize": 30,
+          "color": "textColor"
         },
-        "maxLength": 20
+        "maxLength": 12,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 14,
+          "wordBreak": "keep-all"
+        }
       },
       {
         "id": "name-b",
         "dataKey": "nameB",
         "transform": {
-          "x": 590,
-          "y": 620,
-          "width": 300,
-          "height": 40
+          "x": 637,
+          "y": 711,
+          "width": 186,
+          "height": 44
         },
-        "defaultValue": "",
-        "placeholder": "Name B",
+        "defaultValue": "이름",
         "style": {
-          "fontFamily": "Pretendard, Inter, sans-serif",
-          "fontSize": 24,
-          "fontWeight": "600",
-          "color": "textColor",
-          "align": "center"
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Jua",
+          "fontSize": 30,
+          "color": "textColor"
         },
-        "maxLength": 20
+        "maxLength": 12,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 14,
+          "wordBreak": "keep-all"
+        }
       },
       {
         "id": "desc-a",
         "dataKey": "descA",
         "transform": {
-          "x": 210,
-          "y": 670,
-          "width": 300,
-          "height": 60
+          "x": 218,
+          "y": 801,
+          "width": 330,
+          "height": 62
         },
-        "defaultValue": "",
-        "placeholder": "Short description...",
+        "defaultValue": "한마디",
         "style": {
-          "fontFamily": "Pretendard, Inter, sans-serif",
-          "fontSize": 14,
+          "align": "left",
+          "verticalAlign": "middle",
+          "fontFamily": "Nanum Gothic",
+          "fontSize": 16,
           "color": "textColor",
-          "align": "center",
           "lineHeight": 1.5
         },
-        "maxLength": 50,
-        "multiline": true
+        "maxLength": 40,
+        "multiline": true,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 11,
+          "wordBreak": "keep-all"
+        }
       },
       {
         "id": "desc-b",
         "dataKey": "descB",
         "transform": {
-          "x": 590,
-          "y": 670,
-          "width": 300,
-          "height": 60
+          "x": 582,
+          "y": 801,
+          "width": 330,
+          "height": 62
         },
-        "defaultValue": "",
-        "placeholder": "Short description...",
+        "defaultValue": "한마디",
         "style": {
-          "fontFamily": "Pretendard, Inter, sans-serif",
-          "fontSize": 14,
+          "align": "right",
+          "verticalAlign": "middle",
+          "fontFamily": "Nanum Gothic",
+          "fontSize": 16,
           "color": "textColor",
-          "align": "center",
           "lineHeight": 1.5
         },
-        "maxLength": 50,
-        "multiline": true
+        "maxLength": 40,
+        "multiline": true,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 11,
+          "wordBreak": "keep-all"
+        }
       },
       {
         "id": "relationship",
         "dataKey": "relationship",
         "transform": {
           "x": 400,
-          "y": 760,
-          "width": 600,
-          "height": 40
+          "y": 880,
+          "width": 720,
+          "height": 60
         },
-        "defaultValue": "",
-        "placeholder": "Our relationship is...",
+        "defaultValue": "둘은 어떤 사이?",
         "style": {
-          "fontFamily": "Pretendard, Inter, sans-serif",
-          "fontSize": 20,
-          "fontStyle": "italic",
-          "color": "accentColor",
-          "align": "center"
-        },
-        "effects": {
-          "glow": {
-            "color": "accentColor",
-            "blur": 8
-          }
-        },
-        "maxLength": 40
-      },
-      {
-        "id": "date",
-        "dataKey": "date",
-        "transform": {
-          "x": 400,
-          "y": 920,
-          "width": 300,
-          "height": 30
-        },
-        "defaultValue": "",
-        "placeholder": "2024.01.01",
-        "style": {
-          "fontFamily": "Inter, sans-serif",
-          "fontSize": 16,
-          "color": "textColor",
           "align": "center",
-          "letterSpacing": 1
+          "verticalAlign": "middle",
+          "fontFamily": "Nanum Myeongjo",
+          "fontSize": 38,
+          "color": "textColor",
+          "fontWeight": "bold"
         },
-        "maxLength": 20
+        "maxLength": 24,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 18,
+          "wordBreak": "keep-all"
+        }
       },
       {
-        "id": "footer-text",
+        "id": "burst-label",
+        "dataKey": "burstLabel",
+        "transform": {
+          "x": 726.7,
+          "y": 283,
+          "width": 90,
+          "height": 36,
+          "rotation": 12
+        },
+        "defaultValue": "창간호",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Jua",
+          "fontSize": 24,
+          "color": "textColor"
+        }
+      },
+      {
+        "id": "footer",
         "dataKey": "footerText",
         "transform": {
-          "x": 400,
-          "y": 955,
-          "width": 600,
-          "height": 25
+          "x": 200,
+          "y": 961,
+          "width": 320,
+          "height": 24
         },
-        "defaultValue": "Made with Pairy",
+        "defaultValue": "MADE WITH PAIRY",
         "style": {
-          "fontFamily": "Inter, sans-serif",
-          "fontSize": 11,
-          "fontWeight": "300",
+          "align": "left",
+          "verticalAlign": "middle",
+          "fontFamily": "Nanum Gothic",
+          "fontSize": 12,
           "color": "textColor",
-          "align": "center",
-          "letterSpacing": 1
+          "fontWeight": "bold",
+          "letterSpacing": 4
         }
       }
-    ],
-
-    "overlays": []
+    ]
   },
-
   "inputFields": [
     {
       "key": "title",
       "type": "text",
-      "label": "Title",
-      "placeholder": "OUR STORY",
-      "defaultValue": "OUR STORY"
+      "label": "잡지 이름",
+      "placeholder": "우리 둘"
     },
     {
       "key": "subtitle",
       "type": "text",
-      "label": "Subtitle",
-      "placeholder": "Optional subtitle"
+      "label": "부제",
+      "placeholder": "두 사람의 모든 것"
+    },
+    {
+      "key": "date",
+      "type": "text",
+      "label": "호수",
+      "placeholder": "2026 겨울호"
     },
     {
       "key": "characterA",
       "type": "image",
-      "label": "Character A Image",
-      "slotId": "slot-char-a",
-      "required": true,
-      "helpText": "Upload character portrait (square or vertical recommended)"
-    },
-    {
-      "key": "nameA",
-      "type": "text",
-      "label": "Name A",
-      "placeholder": "Character name",
+      "label": "A 그림",
       "slotId": "slot-char-a",
       "required": true
     },
     {
+      "key": "nameA",
+      "type": "text",
+      "label": "이름",
+      "placeholder": "이름",
+      "slotId": "slot-char-a"
+    },
+    {
       "key": "descA",
       "type": "textarea",
-      "label": "Description A",
-      "placeholder": "Brief introduction",
+      "label": "한마디",
+      "placeholder": "한마디",
       "slotId": "slot-char-a"
     },
     {
       "key": "characterB",
       "type": "image",
-      "label": "Character B Image",
-      "slotId": "slot-char-b",
-      "required": true,
-      "helpText": "Upload character portrait (square or vertical recommended)"
-    },
-    {
-      "key": "nameB",
-      "type": "text",
-      "label": "Name B",
-      "placeholder": "Character name",
+      "label": "B 그림",
       "slotId": "slot-char-b",
       "required": true
     },
     {
+      "key": "nameB",
+      "type": "text",
+      "label": "이름",
+      "placeholder": "이름",
+      "slotId": "slot-char-b"
+    },
+    {
       "key": "descB",
       "type": "textarea",
-      "label": "Description B",
-      "placeholder": "Brief introduction",
+      "label": "한마디",
+      "placeholder": "한마디",
       "slotId": "slot-char-b"
     },
     {
       "key": "relationship",
       "type": "text",
-      "label": "Relationship",
-      "placeholder": "Lovers / Friends / Rivals..."
-    },
-    {
-      "key": "date",
-      "type": "date",
-      "label": "Date"
+      "label": "표지 제목",
+      "placeholder": "둘은 어떤 사이?"
     }
   ],
-
   "fonts": [
     {
-      "family": "Playfair Display",
-      "url": "https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&display=swap",
-      "weights": ["400", "bold"]
+      "family": "Nanum Gothic",
+      "weights": [
+        "700",
+        "400"
+      ]
     },
     {
-      "family": "Pretendard",
-      "weights": ["400", "600"]
+      "family": "Nanum Myeongjo",
+      "weights": [
+        "700"
+      ]
     },
     {
-      "family": "Inter",
-      "url": "https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap",
-      "weights": ["300", "400", "600"]
+      "family": "Jua",
+      "weights": [
+        "400"
+      ]
     }
   ],
-
   "exportSettings": {
     "defaultScale": 2,
-    "formats": ["png", "jpg"],
+    "formats": [
+      "png",
+      "jpg"
+    ],
     "quality": 0.92
   }
 }

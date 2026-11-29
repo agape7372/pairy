@@ -9,6 +9,7 @@
 import * as Y from 'yjs'
 import { Awareness } from 'y-protocols/awareness'
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client'
+import type { Database, Json } from '@/types/database.types'
 import { BroadcastChannelProvider } from './broadcastProvider'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import type {
@@ -40,22 +41,7 @@ interface StateResponsePayload {
 }
 
 type CollabBroadcastEvent =
-  | 'yjs-update'
-  | 'awareness-update'
-  | 'request-state'
-  | 'state-response'
-
-interface CollabBroadcastRpcClient {
-  rpc(
-    fn: 'broadcast_collab_message',
-    args: {
-      p_session_id: string
-      p_realtime_key: string
-      p_event: CollabBroadcastEvent
-      p_payload: object
-    }
-  ): PromiseLike<{ error: { message: string } | null }>
-}
+  Database['public']['Functions']['broadcast_collab_message']['Args']['p_event']
 
 export interface SupabaseYjsProviderOptions {
   sessionId: string
@@ -831,17 +817,17 @@ export class SupabaseYjsProvider {
     const users = new Map<string, UserEditingState>()
     this.presentUserIds.forEach((userId) => {
       if (!this.isAllowedSender(userId)) return
-      users.set(
-        userId,
-        this.remoteEditingStates.get(userId) ?? {
+      users.set(userId, {
+        ...(this.remoteEditingStates.get(userId) ?? {
           userId,
           zone: null,
           selectedSlotId: null,
           selectedTextId: null,
           cursor: null,
           lastActivity: Date.now(),
-        }
-      )
+        }),
+        userName: this.remoteUserNames.get(userId),
+      })
     })
     this.onRemoteUserChange?.(users)
   }
@@ -872,12 +858,13 @@ export class SupabaseYjsProvider {
     const supabase = createClient()
     if (!supabase) return
 
-    void (supabase as unknown as CollabBroadcastRpcClient)
+    void supabase
       .rpc('broadcast_collab_message', {
         p_session_id: this.sessionId,
         p_realtime_key: this.realtimeKey,
         p_event: event,
-        p_payload: payload,
+        // 페이로드 인터페이스엔 인덱스 시그니처가 없어 JSON 경계에서 한 번만 좁힌다.
+        p_payload: payload as Json,
       })
       .then(({ error }) => {
         if (error) {

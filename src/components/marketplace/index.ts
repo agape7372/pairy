@@ -1,5 +1,4 @@
-export { PricingBadge, PriceText } from './PricingBadge'
-export { PurchaseButton, LockedContent, PriceButton } from './PurchaseButton'
-export { EarningsCard, TopSellerCard, EarningsMiniCard } from './EarningsCard'
-export { SalesChart, MiniChart } from './SalesChart'
+export { PurchaseButton } from './PurchaseButton'
+export { EarningsCard, TopSellerCard } from './EarningsCard'
+export { SalesChart } from './SalesChart'
 export { PayoutRequestModal } from './PayoutRequestModal'

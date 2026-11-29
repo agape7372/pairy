@@ -1,7 +1,7 @@
 import { Suspense } from 'react'
-import { Loader2 } from 'lucide-react'
 import { redirect } from 'next/navigation'
 import { EditorErrorBoundary } from '@/components/editor'
+import { PairDots } from '@/components/ui/pair-dots'
 import CanvasEditorClient from './CanvasEditorClient'
 
 interface PageProps {
@@ -14,8 +14,8 @@ const UUID_RE =
 
 function EditorLoading() {
   return (
-    <div className="h-screen flex items-center justify-center bg-gray-100">
-      <Loader2 className="w-8 h-8 text-primary-400 animate-spin" />
+    <div className="flex h-dvh items-center justify-center bg-paper">
+      <PairDots size="lg" />
     </div>
   )
 }

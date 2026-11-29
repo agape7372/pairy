@@ -14,12 +14,15 @@
 import {
   useRef,
   useCallback,
+  useEffect,
+  useState,
   forwardRef,
   useImperativeHandle,
   memo,
 } from 'react'
 import { Stage, Layer } from 'react-konva'
 import type Konva from 'konva'
+import { clearMeasureCache } from '@/lib/utils/textMeasure'
 import type {
   TemplateConfig,
   FormData,
@@ -55,7 +58,8 @@ interface TemplateRendererProps {
   images: ImageData
   colors: ColorData
   slotTransforms?: SlotTransforms
-  onSlotClick?: (slotId: string) => void
+  /** 그림 칸을 누르면 그 id, 빈 곳(배경)을 누르면 null(선택 풀기) */
+  onSlotClick?: (slotId: string | null) => void
   onTextClick?: (textId: string) => void
   onTextDoubleClick?: (textId: string) => void // Sprint 30: 인라인 편집 트리거
   onSlotTransformChange?: (slotId: string, transform: Partial<SlotImageTransform>) => void
@@ -66,6 +70,8 @@ interface TemplateRendererProps {
   onStickerClick?: (stickerId: string) => void
   onStickerTransformChange?: (stickerId: string, transform: Partial<StickerLayer['transform']>) => void
   editable?: boolean
+  /** 변형 핸들 크기(캔버스 단위) — 확대 배율과 상관없이 화면에서 같은 크기로 보이게 */
+  handleSize?: number
 }
 
 // ============================================
@@ -91,11 +97,37 @@ const TemplateRenderer = forwardRef<TemplateRendererRef, TemplateRendererProps>(
       onStickerClick,
       onStickerTransformChange,
       editable = true,
+      handleSize,
     },
     ref
   ) {
     const stageRef = useRef<Konva.Stage>(null)
     const { canvas, layers } = config
+
+    // 글꼴 경쟁 보정: 웹폰트보다 캔버스가 먼저 그려지면 Konva 가 대체 글꼴로 잰 채 남는다.
+    // 틀이 쓰는 글꼴(config.fonts)이 다 들어오면 글이 있는 층을 다시 붙여 새로 재게 한다.
+    const [fontsVersion, setFontsVersion] = useState(0)
+    const fontsKey = JSON.stringify(config.fonts ?? [])
+    useEffect(() => {
+      if (typeof document === 'undefined' || !document.fonts) return
+      let cancelled = false
+      const fonts: NonNullable<TemplateConfig['fonts']> = JSON.parse(fontsKey)
+      const loads = fonts.flatMap(({ family, weights }) =>
+        (weights?.length ? weights : ['400']).map((weight) =>
+          document.fonts.load(`${weight} 16px "${family}"`).catch(() => [])
+        )
+      )
+      void Promise.all(loads)
+        .then(() => document.fonts.ready)
+        .then(() => {
+          if (cancelled) return
+          clearMeasureCache() // 대체 글꼴로 잰 값 버리기
+          setFontsVersion((v) => v + 1)
+        })
+      return () => {
+        cancelled = true
+      }
+    }, [fontsKey])
 
     // 내보내기 함수 (PNG DataURL)
     const exportToImage = useCallback(
@@ -160,12 +192,25 @@ const TemplateRenderer = forwardRef<TemplateRendererRef, TemplateRendererProps>(
       [exportToImage, exportToBlob, resetView, getDataURL]
     )
 
+    // 빈 곳(배경)을 누르면 선택을 푼다 — 모바일에는 Esc 가 없어 이 길뿐이다. 오른쪽 누름은 메뉴 몫이라 뺀다.
+    const handleStagePick = useCallback(
+      (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => {
+        if (e.evt instanceof MouseEvent && e.evt.button !== 0) return
+        if (e.target === e.target.getStage() || e.target.getLayer()?.name() === 'background') {
+          onSlotClick?.(null)
+        }
+      },
+      [onSlotClick]
+    )
+
     return (
       <Stage
         ref={stageRef}
         width={canvas.width}
         height={canvas.height}
         style={{ backgroundColor: canvas.backgroundColor }}
+        onClick={editable ? handleStagePick : undefined}
+        onTap={editable ? handleStagePick : undefined}
       >
         {/* Layer 1: Background */}
         <Layer name="background">
@@ -190,29 +235,15 @@ const TemplateRenderer = forwardRef<TemplateRendererRef, TemplateRendererProps>(
               slotTransform={slotTransforms?.[slot.id]}
               onTransformChange={onSlotTransformChange}
               editable={editable}
+              handleSize={handleSize}
             />
           ))}
         </Layer>
 
-        {/* Layer 3: Stickers (Sprint 31) */}
-        {layers.stickers && layers.stickers.length > 0 && (
-          <Layer name="stickers">
-            {layers.stickers.map((sticker) => (
-              <StickerRenderer
-                key={sticker.id}
-                sticker={sticker}
-                isSelected={selectedStickerId === sticker.id}
-                onClick={editable ? onStickerClick : undefined}
-                onTransformEnd={onStickerTransformChange}
-                editable={editable}
-              />
-            ))}
-          </Layer>
-        )}
-
         {/* Layer 4: Dynamic Shapes */}
         {layers.dynamicShapes && layers.dynamicShapes.length > 0 && (
-          <Layer name="shapes">
+          // 틀 장식(점 무늬 · 사진틀 · 테이프)은 눌림을 받지 않는다 — 아래 그림 칸 · 글이 누름 · 끌기 · 오른쪽 누름을 받게
+          <Layer name="shapes" key={`shapes-${fontsVersion}`} listening={false}>
             {layers.dynamicShapes.map((shape) => (
               <DynamicShapeRenderer key={shape.id} shape={shape} colors={colors} />
             ))}
@@ -220,7 +251,7 @@ const TemplateRenderer = forwardRef<TemplateRendererRef, TemplateRendererProps>(
         )}
 
         {/* Layer 4: Text Fields */}
-        <Layer name="texts">
+        <Layer name="texts" key={`texts-${fontsVersion}`}>
           {layers.texts.map((textField) => (
             <TextFieldRenderer
               key={textField.id}
@@ -236,9 +267,26 @@ const TemplateRenderer = forwardRef<TemplateRendererRef, TemplateRendererProps>(
 
         {/* Layer 5: Overlays */}
         {layers.overlays && layers.overlays.length > 0 && (
-          <Layer name="overlays">
+          <Layer name="overlays" listening={false}>
             {layers.overlays.map((overlay) => (
               <OverlayImageRenderer key={overlay.id} overlay={overlay} />
+            ))}
+          </Layer>
+        )}
+
+        {/* 맨 위: 사용자가 붙인 스티커 — 틀의 도형 · 글 · 덧그림 위에 온다(화면 · 내보내기 같은 순서) */}
+        {layers.stickers && layers.stickers.length > 0 && (
+          <Layer name="stickers">
+            {layers.stickers.map((sticker) => (
+              <StickerRenderer
+                key={sticker.id}
+                sticker={sticker}
+                isSelected={selectedStickerId === sticker.id}
+                onClick={editable ? onStickerClick : undefined}
+                onTransformEnd={onStickerTransformChange}
+                editable={editable}
+                handleSize={handleSize}
+              />
             ))}
           </Layer>
         )}

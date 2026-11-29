@@ -83,7 +83,7 @@ const Skeleton = forwardRef<HTMLDivElement, SkeletonProps>(
       variant = 'text',
       width,
       height,
-      animate = true,
+      animate: _animate, // eslint-disable-line @typescript-eslint/no-unused-vars -- 호환용, 움직임 없음
       dark = false,
       style,
       ...props
@@ -110,21 +110,15 @@ const Skeleton = forwardRef<HTMLDivElement, SkeletonProps>(
       <div
         ref={ref}
         className={cn(
-          // 기본 스타일
+          // 옅은 면 하나 — shimmer · 깜빡임 없음(DESIGN §3). animate 는 호환용으로만 받는다
           'relative overflow-hidden',
-          // 배경색 (다크모드 대응)
-          dark
-            ? 'bg-gray-700'
-            : 'bg-gradient-to-r from-gray-200 via-gray-100 to-gray-200',
-          // 변형별 스타일
+          dark ? 'bg-line' : 'bg-paper-sunk',
           variantStyles[variant],
-          // Shimmer 애니메이션
-          animate && 'skeleton-shimmer',
           className
         )}
         style={computedStyle}
         aria-hidden="true"
-        aria-label="Loading..."
+        aria-label="불러오는 중"
         {...props}
       />
     )
@@ -258,7 +252,7 @@ const SkeletonCard = forwardRef<HTMLDivElement, SkeletonCardProps>(
       <div
         ref={ref}
         className={cn(
-          'bg-white rounded-[20px] border border-gray-200 overflow-hidden',
+          'bg-card rounded-[20px] border border-line overflow-hidden',
           className
         )}
         {...props}

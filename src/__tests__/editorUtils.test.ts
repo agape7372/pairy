@@ -283,7 +283,7 @@ describe('에디터 문서 영속화', () => {
       )
     ).toEqual({
       success: false,
-      error: '저장된 작업 데이터가 손상되었습니다',
+      error: '저장된 작업을 열지 못했어요',
     })
   })
 

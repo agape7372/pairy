@@ -33,13 +33,13 @@ describe('ParticipantAvatars accessibility', () => {
       />
     )
 
-    const list = screen.getByRole('list', { name: '현재 편집 참여자' })
+    const list = screen.getByRole('list', { name: '지금 함께하는 사람' })
     const participants = within(list).getAllByRole('listitem')
     expect(participants).toHaveLength(2)
-    expect(participants[0]).toHaveTextContent('나래, 나, 호스트, 활동 중, A 영역 편집 중')
+    expect(participants[0]).toHaveTextContent('나래, 나, 호스트, 활동 중, A칸 고치는 중')
 
     await waitFor(() => {
-      expect(participants[1]).toHaveTextContent('remote-u, 자리비움, B 영역 편집 중')
+      expect(participants[1]).toHaveTextContent('손님, 자리비움, B칸 고치는 중')
     })
   })
 
@@ -64,7 +64,7 @@ describe('ParticipantAvatars accessibility', () => {
       />
     )
 
-    const list = screen.getByRole('list', { name: '현재 편집 참여자' })
+    const list = screen.getByRole('list', { name: '지금 함께하는 사람' })
     expect(within(list).getByText('추가 참여자 1명')).toHaveClass('sr-only')
   })
 })

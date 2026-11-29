@@ -76,7 +76,7 @@ describe('imageCompressor', () => {
       size: IMAGE_COMPRESSION_CONFIG.maxSourceFileSize + 1,
     } as File
 
-    await expect(processImageFile(file)).rejects.toThrow('이하여야 합니다')
+    await expect(processImageFile(file)).rejects.toThrow('이하 그림만 올릴 수 있어요')
     expect(createImageBitmapMock).not.toHaveBeenCalled()
   })
 

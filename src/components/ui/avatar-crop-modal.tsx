@@ -60,12 +60,12 @@ export function AvatarCropModal({
       className="max-w-md p-0 rounded-3xl overflow-hidden shadow-xl"
     >
         <div className="px-6 pt-5 pb-3">
-          <h2 className="text-lg font-bold text-gray-900">사진 편집</h2>
-          <p className="mt-0.5 text-xs text-gray-500">확대하고 드래그해 위치를 맞춰요.</p>
+          <h2 className="text-lg font-bold text-ink">사진 편집</h2>
+          <p className="mt-0.5 text-xs text-ink-soft">확대하고 끌어서 자리를 맞춰요</p>
         </div>
 
         {/* 크롭 영역 */}
-        <div className="relative h-72 w-full bg-gray-900">
+        <div className="relative h-72 w-full bg-on-sticker">
           <Cropper
             image={imageSrc}
             crop={crop}
@@ -81,7 +81,7 @@ export function AvatarCropModal({
 
         {/* 줌 슬라이더 */}
         <div className="flex items-center gap-3 px-6 py-4">
-          <span className="text-xs text-gray-400" aria-hidden>축소</span>
+          <span className="text-xs text-ink-faint" aria-hidden>축소</span>
           <input
             type="range"
             min={1}
@@ -90,13 +90,13 @@ export function AvatarCropModal({
             value={zoom}
             onChange={(e) => setZoom(Number(e.target.value))}
             aria-label="확대"
-            className="h-1.5 flex-1 cursor-pointer appearance-none rounded-full bg-gray-200 accent-pink-400"
+            className="h-1.5 flex-1 cursor-pointer appearance-none rounded-full bg-paper-sunk accent-ink"
           />
-          <span className="text-xs text-gray-400" aria-hidden>확대</span>
+          <span className="text-xs text-ink-faint" aria-hidden>확대</span>
         </div>
 
         {/* 액션 */}
-        <div className="flex gap-2 border-t border-gray-100 px-6 py-4">
+        <div className="flex gap-2 border-t border-line px-6 py-4">
           <Button variant="outline" className="flex-1" onClick={onCancel} disabled={isProcessing}>
             취소
           </Button>

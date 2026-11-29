@@ -174,7 +174,7 @@ export function toResourceViewModel(post: ResourcePost): Resource {
     tags: post.tags,
     creator: {
       id: 'demo-me',
-      displayName: '나 (데모 업로드)',
+      displayName: '나',
       username: 'me',
       isVerified: false,
     },

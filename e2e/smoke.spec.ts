@@ -11,38 +11,39 @@ import { test, expect } from '@playwright/test'
 test.describe('핵심 페이지 렌더', () => {
   test('홈이 뜬다', async ({ page }) => {
     await page.goto('/')
-    await expect(page).toHaveTitle(/Pairy/)
+    await expect(page).toHaveTitle(/pairy/)
     await expect(page.locator('header')).toBeVisible()
   })
 
   test('틀 아카이브가 카드와 함께 뜬다', async ({ page }) => {
     await page.goto('/templates')
-    // 데모 샘플 카드가 최소 1개는 있어야 한다 (read-path 회귀 가드)
-    await expect(page.locator('a[href^="/templates/"]').first()).toBeVisible()
+    // 내장 틀 카드가 최소 1개는 있어야 한다 (설정 없이도 내장 틀이 보이는지 — read-path 회귀 가드)
+    await expect(page.locator('a[href="/templates/couple-magazine"]').first()).toBeVisible()
   })
 
   test('틀 상세가 뜬다', async ({ page }) => {
-    await page.goto('/templates/1')
-    // CSR 완료의 양성 신호(샘플 자료 제목)를 먼저 기다린 뒤 폴백 부재를 검증
+    await page.goto('/templates/couple-magazine')
+    // CSR 완료의 양성 신호(내장 틀 이름)를 먼저 기다린 뒤 폴백 부재를 검증
     // (로딩 중엔 폴백이 아직 없어서 부정 검증만으로는 거짓 통과 가능)
-    await expect(page.getByRole('heading', { name: '커플 프로필 틀' }).first()).toBeVisible()
-    await expect(page.getByText('자료를 찾을 수 없어요')).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: '매거진 표지' }).first()).toBeVisible()
+    await expect(page.getByText('틀을 찾을 수 없어요')).toHaveCount(0)
   })
 
   test('로그인 페이지가 뜬다', async ({ page }) => {
     await page.goto('/login')
-    await expect(page.locator('input[type="email"], input[name="email"]').first()).toBeVisible()
+    // 브라우저 판(Supabase 없음): 이메일 칸 대신 「틀 채우기」 · 계정 판: 이메일 칸
+    await expect(
+      page.getByRole('main').getByRole('link', { name: '틀 채우기' }).or(page.locator('input[type="email"]')).first()
+    ).toBeVisible()
   })
 })
 
 test.describe('CTA 피드백 — 클릭이 무반응이면 실패', () => {
-  test('프리미엄 구독 클릭 시 사용자 피드백이 반드시 뜬다', async ({ page }) => {
+  test('계정이 없으면 프리미엄 단추는 로그인으로 보낸다', async ({ page }) => {
     await page.goto('/premium')
-    await page.getByRole('button', { name: '서포터 되기', exact: true }).first().click()
-    // 데모: 성공 토스트 / 프로덕션: 결제창 또는 에러 토스트 — 어느 쪽이든 "무반응"은 버그
-    await expect(
-      page.getByRole('alert').first()
-    ).toBeVisible({ timeout: 5000 })
+    const login = page.locator('a[href="/login?redirectTo=%2Fpremium"]')
+    await expect(login).toBeVisible()
+    await expect(login).toHaveText('프리미엄 시작')
   })
 })
 

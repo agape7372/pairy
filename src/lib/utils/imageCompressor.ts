@@ -92,7 +92,7 @@ function calculateNewDimensions(
 function assertSourceFileSize(file: File, maxSourceFileSize: number): void {
   if (file.size > maxSourceFileSize) {
     throw new Error(
-      `이미지 파일은 ${formatFileSize(maxSourceFileSize)} 이하여야 합니다.`
+      `${formatFileSize(maxSourceFileSize)} 이하 그림만 올릴 수 있어요`
     )
   }
 }
@@ -150,7 +150,7 @@ export async function compressImage(
     const ctx = canvas.getContext('2d')
 
     if (!ctx) {
-      throw new Error('Canvas context를 생성할 수 없습니다')
+      throw new Error('그림을 처리하지 못했어요. 다시 시도해 주세요')
     }
 
     // 이미지 그리기
@@ -204,7 +204,7 @@ export async function processImageFile(
 ): Promise<CompressionResult> {
   // 지원되지 않는 형식 체크
   if (!isSupportedImageType(file)) {
-    throw new Error(`지원되지 않는 이미지 형식입니다: ${file.type}`)
+    throw new Error('지원하지 않는 그림 형식이에요')
   }
 
   const maxSourceFileSize =

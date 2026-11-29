@@ -1,0 +1,725 @@
+{
+  "id": "relation-arrows",
+  "name": "관계 화살표",
+  "description": "서로를 어떻게 생각하는지",
+  "category": "pair",
+  "thumbnail": "/templates/thumbnails/relation-arrows.webp",
+  "author": "페어리",
+  "version": "3.0.0",
+  "tags": [
+    "관계",
+    "커플",
+    "라이벌"
+  ],
+  "canvas": {
+    "width": 1000,
+    "height": 1000,
+    "backgroundColor": "#FFF8F1",
+    "pixelRatio": 2
+  },
+  "colors": [
+    {
+      "key": "primaryColor",
+      "label": "A 색",
+      "defaultValue": "#FF9FB1"
+    },
+    {
+      "key": "secondaryColor",
+      "label": "B 색",
+      "defaultValue": "#84E2D0"
+    },
+    {
+      "key": "accentColor",
+      "label": "바탕",
+      "defaultValue": "#FFF8F1"
+    },
+    {
+      "key": "textColor",
+      "label": "글자",
+      "defaultValue": "#2E2226"
+    }
+  ],
+  "layers": {
+    "background": {
+      "type": "solid",
+      "color": "accentColor"
+    },
+    "overlays": [],
+    "slots": [
+      {
+        "id": "slot-a",
+        "name": "A 캐릭터",
+        "dataKey": "characterA",
+        "transform": {
+          "x": 100,
+          "y": 388,
+          "width": 300,
+          "height": 300
+        },
+        "mask": {
+          "type": "shape",
+          "shape": "circle"
+        },
+        "imageFit": "cover",
+        "placeholder": "/templates/placeholders/slot-a-1x1.svg",
+        "clickable": true
+      },
+      {
+        "id": "slot-b",
+        "name": "B 캐릭터",
+        "dataKey": "characterB",
+        "transform": {
+          "x": 600,
+          "y": 388,
+          "width": 300,
+          "height": 300
+        },
+        "mask": {
+          "type": "shape",
+          "shape": "circle"
+        },
+        "imageFit": "cover",
+        "placeholder": "/templates/placeholders/slot-b-1x1.svg",
+        "clickable": true
+      }
+    ],
+    "dynamicShapes": [
+      {
+        "id": "ring-a",
+        "type": "circle",
+        "transform": {
+          "x": 250,
+          "y": 538,
+          "width": 312,
+          "height": 312
+        },
+        "stroke": {
+          "color": "primaryColor",
+          "width": 12,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "ring-out-a",
+        "type": "circle",
+        "transform": {
+          "x": 250,
+          "y": 538,
+          "width": 325,
+          "height": 325
+        },
+        "stroke": {
+          "color": "textColor",
+          "width": 2.5,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "ring-in-a",
+        "type": "circle",
+        "transform": {
+          "x": 250,
+          "y": 538,
+          "width": 300,
+          "height": 300
+        },
+        "stroke": {
+          "color": "textColor",
+          "width": 2,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "ring-b",
+        "type": "circle",
+        "transform": {
+          "x": 750,
+          "y": 538,
+          "width": 312,
+          "height": 312
+        },
+        "stroke": {
+          "color": "secondaryColor",
+          "width": 12,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "ring-out-b",
+        "type": "circle",
+        "transform": {
+          "x": 750,
+          "y": 538,
+          "width": 325,
+          "height": 325
+        },
+        "stroke": {
+          "color": "textColor",
+          "width": 2.5,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "ring-in-b",
+        "type": "circle",
+        "transform": {
+          "x": 750,
+          "y": 538,
+          "width": 300,
+          "height": 300
+        },
+        "stroke": {
+          "color": "textColor",
+          "width": 2,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "arrow-ab-outline",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 356 402 C 430 274 570 274 630.9 378.1",
+        "stroke": {
+          "color": "textColor",
+          "width": 16,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "arrow-ab-line",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 356 402 C 430 274 570 274 630.9 378.1",
+        "stroke": {
+          "color": "primaryColor",
+          "width": 9,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "arrow-ab-head",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 646 404 L 612.4 384.2 L 645.2 365.1 Z",
+        "fill": "primaryColor",
+        "stroke": {
+          "color": "textColor",
+          "width": 3.5,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "arrow-ba-outline",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 644 674 C 570 802 430 802 369.1 697.9",
+        "stroke": {
+          "color": "textColor",
+          "width": 16,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "arrow-ba-line",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 644 674 C 570 802 430 802 369.1 697.9",
+        "stroke": {
+          "color": "secondaryColor",
+          "width": 9,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "arrow-ba-head",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 354 672 L 387.6 691.8 L 354.8 710.9 Z",
+        "fill": "secondaryColor",
+        "stroke": {
+          "color": "textColor",
+          "width": 3.5,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "bubble-ab",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 314 178 H 686 A 24 24 0 0 1 710 202 V 234 A 24 24 0 0 1 686 258 H 515 L 500 282 L 485 258 H 314 A 24 24 0 0 1 290 234 V 202 A 24 24 0 0 1 314 178 Z",
+        "fill": "primaryColor",
+        "stroke": {
+          "color": "textColor",
+          "width": 2.5,
+          "lineCap": "round",
+          "lineJoin": "round"
+        },
+        "shadow": {
+          "color": "#2E2226",
+          "blur": 0,
+          "offsetX": 0,
+          "offsetY": 4
+        }
+      },
+      {
+        "id": "bubble-ba",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 314 828 H 485 L 500 804 L 515 828 H 686 A 24 24 0 0 1 710 852 V 884 A 24 24 0 0 1 686 908 H 314 A 24 24 0 0 1 290 884 V 852 A 24 24 0 0 1 314 828 Z",
+        "fill": "secondaryColor",
+        "stroke": {
+          "color": "textColor",
+          "width": 2.5,
+          "lineCap": "round",
+          "lineJoin": "round"
+        },
+        "shadow": {
+          "color": "#2E2226",
+          "blur": 0,
+          "offsetX": 0,
+          "offsetY": 4
+        }
+      },
+      {
+        "id": "relation-pill",
+        "type": "rect",
+        "transform": {
+          "x": 426,
+          "y": 514,
+          "width": 148,
+          "height": 48
+        },
+        "cornerRadius": 24,
+        "fill": "#FFE08A",
+        "stroke": {
+          "color": "textColor",
+          "width": 2.5,
+          "lineCap": "round",
+          "lineJoin": "round"
+        },
+        "shadow": {
+          "color": "#2E2226",
+          "blur": 0,
+          "offsetX": 0,
+          "offsetY": 4
+        }
+      },
+      {
+        "id": "tag-a",
+        "type": "rect",
+        "transform": {
+          "x": 128,
+          "y": 732,
+          "width": 204,
+          "height": 52
+        },
+        "cornerRadius": 26,
+        "fill": "#FFFDFA",
+        "stroke": {
+          "color": "textColor",
+          "width": 2.5,
+          "lineCap": "round",
+          "lineJoin": "round"
+        },
+        "shadow": {
+          "color": "#2E2226",
+          "blur": 0,
+          "offsetX": 0,
+          "offsetY": 4
+        }
+      },
+      {
+        "id": "tag-b",
+        "type": "rect",
+        "transform": {
+          "x": 668,
+          "y": 732,
+          "width": 204,
+          "height": 52
+        },
+        "cornerRadius": 26,
+        "fill": "#FFFDFA",
+        "stroke": {
+          "color": "textColor",
+          "width": 2.5,
+          "lineCap": "round",
+          "lineJoin": "round"
+        },
+        "shadow": {
+          "color": "#2E2226",
+          "blur": 0,
+          "offsetX": 0,
+          "offsetY": 4
+        }
+      },
+      {
+        "id": "spark-1",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 770 166 Q 774.84 183.16 792 188 Q 774.84 192.84 770 210 Q 765.16 192.84 748 188 Q 765.16 183.16 770 166 Z",
+        "fill": "#FFE08A",
+        "stroke": {
+          "color": "textColor",
+          "width": 2,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "spark-2",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 810 223 Q 812.42 231.58 821 234 Q 812.42 236.42 810 245 Q 807.58 236.42 799 234 Q 807.58 231.58 810 223 Z",
+        "fill": "#FFE08A",
+        "stroke": {
+          "color": "textColor",
+          "width": 2,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "heart-1",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 229.8 902.1 C 214.1 895.5 204.5 888.6 202.7 880 C 201 872.2 206.1 866.6 212.1 865.4 C 217.3 864.3 221 867.1 223.1 870.2 C 223.6 866.5 225.9 862.4 231.1 861.3 C 237.1 860 244 863.1 245.7 870.8 C 247.5 879.4 241.6 889.7 229.8 902.1 Z",
+        "fill": "primaryColor",
+        "stroke": {
+          "color": "textColor",
+          "width": 2,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      },
+      {
+        "id": "heart-2",
+        "type": "path",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        "pathData": "M 779 920.2 C 771.2 911.5 767.4 904.4 768.9 898.5 C 770.2 893.3 775 891.4 779.1 892.4 C 782.6 893.3 784 896.1 784.3 898.7 C 785.8 896.6 788.4 894.8 791.9 895.6 C 796 896.6 799.3 900.6 798 905.8 C 796.6 911.6 789.9 916.1 779 920.2 Z",
+        "fill": "secondaryColor",
+        "stroke": {
+          "color": "textColor",
+          "width": 2,
+          "lineCap": "round",
+          "lineJoin": "round"
+        }
+      }
+    ],
+    "texts": [
+      {
+        "id": "kicker",
+        "dataKey": "kicker",
+        "transform": {
+          "x": 500,
+          "y": 66,
+          "width": 400,
+          "height": 24
+        },
+        "defaultValue": "RELATIONSHIP",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Nanum Gothic",
+          "fontSize": 13,
+          "color": "textColor",
+          "fontWeight": "bold",
+          "letterSpacing": 8
+        }
+      },
+      {
+        "id": "title",
+        "dataKey": "title",
+        "transform": {
+          "x": 500,
+          "y": 112,
+          "width": 400,
+          "height": 60
+        },
+        "defaultValue": "우리 관계",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Jua",
+          "fontSize": 50,
+          "color": "textColor"
+        },
+        "maxLength": 10,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 24,
+          "wordBreak": "keep-all"
+        }
+      },
+      {
+        "id": "a-to-b",
+        "dataKey": "aToB",
+        "transform": {
+          "x": 500,
+          "y": 218,
+          "width": 390,
+          "height": 60
+        },
+        "defaultValue": "이렇게 생각해",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Jua",
+          "fontSize": 30,
+          "color": "textColor"
+        },
+        "maxLength": 20,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 15,
+          "wordBreak": "keep-all"
+        }
+      },
+      {
+        "id": "b-to-a",
+        "dataKey": "bToA",
+        "transform": {
+          "x": 500,
+          "y": 868,
+          "width": 390,
+          "height": 60
+        },
+        "defaultValue": "이렇게 생각해",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Jua",
+          "fontSize": 30,
+          "color": "textColor"
+        },
+        "maxLength": 20,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 15,
+          "wordBreak": "keep-all"
+        }
+      },
+      {
+        "id": "relation",
+        "dataKey": "relation",
+        "transform": {
+          "x": 500,
+          "y": 539,
+          "width": 134,
+          "height": 36
+        },
+        "defaultValue": "둘의 관계",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Jua",
+          "fontSize": 22,
+          "color": "textColor"
+        },
+        "maxLength": 10,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 12,
+          "wordBreak": "keep-all"
+        }
+      },
+      {
+        "id": "name-a",
+        "dataKey": "nameA",
+        "transform": {
+          "x": 230,
+          "y": 758,
+          "width": 184,
+          "height": 42
+        },
+        "defaultValue": "이름",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Jua",
+          "fontSize": 28,
+          "color": "textColor"
+        },
+        "maxLength": 12,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 14,
+          "wordBreak": "keep-all"
+        }
+      },
+      {
+        "id": "name-b",
+        "dataKey": "nameB",
+        "transform": {
+          "x": 770,
+          "y": 758,
+          "width": 184,
+          "height": 42
+        },
+        "defaultValue": "이름",
+        "style": {
+          "align": "center",
+          "verticalAlign": "middle",
+          "fontFamily": "Jua",
+          "fontSize": 28,
+          "color": "textColor"
+        },
+        "maxLength": 12,
+        "autoFit": {
+          "mode": "shrink",
+          "minFontSize": 14,
+          "wordBreak": "keep-all"
+        }
+      }
+    ]
+  },
+  "inputFields": [
+    {
+      "key": "title",
+      "type": "text",
+      "label": "제목",
+      "placeholder": "우리 관계"
+    },
+    {
+      "key": "characterA",
+      "type": "image",
+      "label": "A 그림",
+      "slotId": "slot-a",
+      "required": true
+    },
+    {
+      "key": "nameA",
+      "type": "text",
+      "label": "이름",
+      "placeholder": "이름",
+      "slotId": "slot-a"
+    },
+    {
+      "key": "aToB",
+      "type": "text",
+      "label": "A → B",
+      "placeholder": "이렇게 생각해",
+      "slotId": "slot-a"
+    },
+    {
+      "key": "characterB",
+      "type": "image",
+      "label": "B 그림",
+      "slotId": "slot-b",
+      "required": true
+    },
+    {
+      "key": "nameB",
+      "type": "text",
+      "label": "이름",
+      "placeholder": "이름",
+      "slotId": "slot-b"
+    },
+    {
+      "key": "bToA",
+      "type": "text",
+      "label": "B → A",
+      "placeholder": "이렇게 생각해",
+      "slotId": "slot-b"
+    },
+    {
+      "key": "relation",
+      "type": "text",
+      "label": "관계",
+      "placeholder": "둘의 관계"
+    }
+  ],
+  "fonts": [
+    {
+      "family": "Nanum Gothic",
+      "weights": [
+        "700"
+      ]
+    },
+    {
+      "family": "Jua",
+      "weights": [
+        "400"
+      ]
+    }
+  ],
+  "exportSettings": {
+    "defaultScale": 2,
+    "formats": [
+      "png",
+      "jpg"
+    ],
+    "quality": 0.92
+  }
+}

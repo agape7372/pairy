@@ -1,9 +1,10 @@
 'use client'
 
 import { useRef, useState, useCallback, useEffect } from 'react'
-import { Upload, X, Loader2, Image as ImageIcon } from 'lucide-react'
+import { Upload, X, Image as ImageIcon } from 'lucide-react'
 import { cn } from '@/lib/utils/cn'
 import { AvatarCropModal } from './avatar-crop-modal'
+import { PairDots } from './pair-dots'
 
 interface ImageUploadProps {
   value?: string | null
@@ -23,7 +24,7 @@ export function ImageUpload({
   onChange,
   onUpload,
   className,
-  placeholder = '이미지 업로드',
+  placeholder = '그림 올리기',
   shape = 'square',
   size = 'md',
   disabled = false,
@@ -56,10 +57,12 @@ export function ImageUpload({
       if (url) {
         onChange(url)
       } else {
-        setError('업로드에 실패했습니다.')
+        setError('올리지 못했어요. 다시 시도해 주세요')
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : '업로드에 실패했습니다.')
+      // 원인 문구는 콘솔에만
+      console.error('[ImageUpload] upload error:', err)
+      setError('올리지 못했어요. 다시 시도해 주세요')
     } finally {
       setIsUploading(false)
     }
@@ -114,14 +117,14 @@ export function ImageUpload({
     if (file && file.type.startsWith('image/')) {
       acceptFile(file)
     } else {
-      setError('이미지 파일만 업로드할 수 있습니다.')
+      setError('그림 파일만 올릴 수 있어요')
     }
   }
 
-  const handleRemove = (e: React.MouseEvent) => {
-    e.stopPropagation()
-    onChange(null)
-  }
+  const handleRemove = () => onChange(null)
+
+  const round = shape === 'circle' ? 'rounded-full' : 'rounded-[14px]'
+  const busy = disabled || isUploading
 
   return (
     <div className={className}>
@@ -131,68 +134,74 @@ export function ImageUpload({
         accept="image/jpeg,image/png,image/gif,image/webp"
         onChange={handleInputChange}
         className="hidden"
-        disabled={disabled || isUploading}
+        tabIndex={-1}
+        aria-hidden="true"
+        disabled={busy}
       />
 
-      <div
-        onClick={() => !disabled && !isUploading && inputRef.current?.click()}
-        onDragEnter={handleDrag}
-        onDragLeave={handleDrag}
-        onDragOver={handleDrag}
-        onDrop={handleDrop}
-        className={cn(
-          sizes[size],
-          'relative cursor-pointer transition-all',
-          'border-2 border-dashed',
-          'flex items-center justify-center',
-          shape === 'circle' ? 'rounded-full' : 'rounded-xl',
-          dragActive
-            ? 'border-primary-400 bg-primary-50'
-            : 'border-gray-300 bg-gray-50 hover:border-primary-300 hover:bg-primary-50/50',
-          disabled && 'opacity-50 cursor-not-allowed',
-          value && 'border-solid border-transparent'
-        )}
-      >
-        {isUploading ? (
-          <div className="flex flex-col items-center gap-1 text-primary-400">
-            <Loader2 className="w-6 h-6 animate-spin" />
-            <span className="text-xs">업로드 중...</span>
-          </div>
-        ) : value ? (
-          <>
-            <img
-              src={value}
-              alt=""
-              className={cn(
-                'w-full h-full object-cover',
-                shape === 'circle' ? 'rounded-full' : 'rounded-xl'
+      <div className={cn(sizes[size], 'relative')}>
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          onDragEnter={handleDrag}
+          onDragLeave={handleDrag}
+          onDragOver={handleDrag}
+          onDrop={handleDrop}
+          disabled={busy}
+          aria-label={value ? `${placeholder} · 바꾸기` : placeholder}
+          aria-busy={isUploading || undefined}
+          className={cn(
+            'flex size-full items-center justify-center overflow-hidden border-[1.5px] transition-[border-color,background-color] duration-150',
+            round,
+            value
+              ? 'border-line'
+              : dragActive
+                ? 'border-dashed border-outline bg-paper-sunk'
+                : 'border-dashed border-line bg-card hover:border-ink-faint',
+            'disabled:cursor-not-allowed disabled:opacity-60'
+          )}
+        >
+          {isUploading ? (
+            <span className="flex flex-col items-center gap-2 text-ink-soft">
+              <PairDots size="sm" label="올리는 중" />
+              <span className="text-xs font-semibold" aria-hidden="true">올리는 중</span>
+            </span>
+          ) : value ? (
+            // eslint-disable-next-line @next/next/no-img-element -- 사용자 그림(외부 주소 · dataURL)
+            <img src={value} alt="" className={cn('size-full object-cover', round)} />
+          ) : (
+            <span className="flex flex-col items-center gap-1 text-ink-soft">
+              {size === 'sm' ? (
+                <ImageIcon className="size-5" aria-hidden="true" />
+              ) : (
+                <>
+                  <Upload className="size-6" aria-hidden="true" />
+                  <span className="px-2 text-center text-xs font-semibold">{placeholder}</span>
+                </>
               )}
-            />
-            {!disabled && (
-              <button
-                onClick={handleRemove}
-                className="absolute -top-2 -right-2 w-6 h-6 bg-red-500 text-white rounded-full flex items-center justify-center shadow-md hover:bg-red-600 transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </>
-        ) : (
-          <div className="flex flex-col items-center gap-1 text-gray-400">
-            {size === 'sm' ? (
-              <ImageIcon className="w-5 h-5" />
-            ) : (
-              <>
-                <Upload className="w-6 h-6" />
-                <span className="text-xs text-center px-2">{placeholder}</span>
-              </>
-            )}
-          </div>
+            </span>
+          )}
+        </button>
+
+        {value && !disabled && !isUploading && (
+          // 누름 칸 44px · 보이는 동그라미 28px
+          <button
+            type="button"
+            onClick={handleRemove}
+            aria-label="그림 지우기"
+            className="group/rm absolute -right-3.5 -top-3.5 flex size-11 items-center justify-center rounded-full"
+          >
+            <span className="flex size-7 items-center justify-center rounded-full border-[1.5px] border-outline bg-card text-ink shadow-paper transition-colors group-hover/rm:bg-paper-sunk">
+              <X className="size-4" aria-hidden="true" />
+            </span>
+          </button>
         )}
       </div>
 
       {error && (
-        <p className="text-xs text-red-500 mt-1">{error}</p>
+        <p role="alert" className="mt-1 text-xs font-semibold text-error-dark">
+          {error}
+        </p>
       )}
 
       {cropState && (

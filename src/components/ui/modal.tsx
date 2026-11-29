@@ -140,7 +140,7 @@ export function Modal({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       {/* Backdrop */}
       <div
-        className="absolute inset-0 bg-black/50 backdrop-blur-sm animate-fade-in"
+        className="absolute inset-0 bg-[rgb(46_34_38/0.45)] animate-paper-in"
         aria-hidden="true"
         onClick={closeOnBackdrop ? onClose : undefined}
       />
@@ -154,7 +154,8 @@ export function Modal({
         aria-label={!title ? ariaLabel : undefined}
         tabIndex={-1}
         className={cn(
-          'relative w-full bg-white dark:bg-[var(--card)] rounded-[24px] shadow-2xl p-6 animate-scale-in',
+          // 중앙 팝업 · 제자리에서 불투명도만(확대 · 튕김 · 밀려 들어옴 없음)
+          'relative w-full bg-card text-ink rounded-[28px] border-[1.5px] border-outline shadow-paper p-6 animate-paper-in',
           'max-h-[90vh] overflow-y-auto outline-none',
           sizes[size],
           className
@@ -165,14 +166,14 @@ export function Modal({
             type="button"
             onClick={onClose}
             aria-label="닫기"
-            className="absolute top-4 right-4 p-2 hover:bg-gray-100 rounded-full transition-colors"
+            className="absolute top-3 right-3 flex size-11 items-center justify-center rounded-full text-ink-soft transition-colors hover:bg-paper-sunk hover:text-ink"
           >
-            <X className="w-5 h-5 text-gray-500" aria-hidden="true" />
+            <X className="size-5" aria-hidden="true" />
           </button>
         )}
 
         {title && (
-          <h2 id={titleId} className="text-2xl font-bold text-gray-900 mb-2 pr-10">
+          <h2 id={titleId} className="mb-2 pr-12 text-xl font-bold text-ink">
             {title}
           </h2>
         )}

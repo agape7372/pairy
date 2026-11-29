@@ -103,12 +103,59 @@ export function useImage(src: string | null | undefined): UseImageReturn {
 }
 
 // ============================================
+// 칸 안 그림 옮기기 범위
+// ============================================
+
+/** 저장값 x · y(-1 ~ 1)가 ±1 일 때 그림이 칸 가운데서 옮겨지는 거리(px, 칸 좌표). */
+interface SlotPanRange {
+  x: number
+  y: number
+}
+
+/**
+ * 키운 그림이 칸을 넘는 만큼의 반 = 옮길 수 있는 거리. 저장값 ±1 이 이 끝에 닿는다.
+ * - 크기 1 에서는 예전 식(`calculateImageFit` 의 position 보정)과 같은 값이라 옛 저장본 자리가 그대로다.
+ * - 그림이 칸보다 작은 축(contain · 크기 1 미만)은 음수 — 칸 안에서만 움직이고 끝은 칸 가장자리다.
+ */
+export function getSlotPanRange(
+  imageWidth: number,
+  imageHeight: number,
+  slotWidth: number,
+  slotHeight: number,
+  imageFit: 'cover' | 'contain' | 'fill' = 'cover',
+  imageScale: number = 1
+): SlotPanRange {
+  const dims = calculateImageFit(imageWidth, imageHeight, slotWidth, slotHeight, imageFit, 0, 0)
+  return {
+    x: (dims.width * imageScale - slotWidth) / 2,
+    y: (dims.height * imageScale - slotHeight) / 2,
+  }
+}
+
+/**
+ * 화면에서 끈 거리(px, 칸 좌표)를 저장값으로 바꿔 더한다. 끈 만큼 1:1 로 따라오고 ±1 에서 멈춘다(빈 곳이 안 드러남).
+ * 반전된 그림은 표시가 뒤집혀 있으니 방향도 뒤집는다. 옮길 거리가 없는 축은 그대로 둔다.
+ */
+export function nudgeSlotPosition(
+  position: number,
+  pixelDelta: number,
+  range: number,
+  flipped = false
+): number {
+  if (Math.abs(range) < 0.5) return position
+  const next = position + ((flipped ? -1 : 1) * pixelDelta) / range
+  return Math.max(-1, Math.min(1, next))
+}
+
+// ============================================
 // useMaskedImage - 마스킹된 이미지 생성 훅
 // ============================================
 
 type UseMaskedImageReturn = [
   maskedCanvas: HTMLCanvasElement | null,
-  isProcessing: boolean
+  isProcessing: boolean,
+  /** 지금 그림 · 크기에서 옮길 수 있는 거리(그림이 아직 없으면 null) */
+  panRange: SlotPanRange | null
 ]
 
 /**
@@ -170,15 +217,23 @@ export function useMaskedImage(
       return null
     }
 
-    // 이미지 피팅 계산
+    // 이미지 피팅 계산(가운데 기준) — 옮기기는 아래에서 칸 좌표로 따로 더한다
     const dims = calculateImageFit(
       userImage.width,
       userImage.height,
       slotWidth,
       slotHeight,
       imageFit,
-      imagePositionX,
-      imagePositionY
+      0,
+      0
+    )
+    const range = getSlotPanRange(
+      userImage.width,
+      userImage.height,
+      slotWidth,
+      slotHeight,
+      imageFit,
+      imageScale
     )
 
     // Step 1: 사용자 이미지 그리기 (스케일/회전/필터 적용)
@@ -211,7 +266,11 @@ export function useMaskedImage(
     }
 
     // 중앙 기준 변환
-    ctx.translate(slotWidth / 2, slotHeight / 2)
+    // 옮기기는 키운 크기 기준 칸 좌표(px)로 — 끈 만큼 따라오고, ±1 이 빈 곳 없는 끝이다
+    ctx.translate(
+      slotWidth / 2 + imagePositionX * range.x,
+      slotHeight / 2 + imagePositionY * range.y
+    )
     ctx.rotate((imageRotation * Math.PI) / 180)
     ctx.scale(imageScale, imageScale)
     ctx.translate(-slotWidth / 2, -slotHeight / 2)
@@ -259,5 +318,13 @@ export function useMaskedImage(
     (userImageSrc !== null && userImageLoading) ||
     (requiresImageMask && maskImageLoading)
 
-  return [maskedCanvas, isProcessing]
+  const panRange = useMemo(
+    () =>
+      userImage
+        ? getSlotPanRange(userImage.width, userImage.height, slotWidth, slotHeight, imageFit, imageScale)
+        : null,
+    [userImage, slotWidth, slotHeight, imageFit, imageScale]
+  )
+
+  return [maskedCanvas, isProcessing, panRange]
 }

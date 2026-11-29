@@ -30,13 +30,22 @@ import type {
   WhisperPayload,
   WhisperNotificationState,
   CreateWhisperInput,
-  BroadcastWhisperInput,
 } from '@/types/whisper'
 import { playWhisperSound } from '@/lib/utils/whisperSound'
 
 // ============================================
 // 타입 정의
 // ============================================
+
+/** 한 사람에게 보내기 — 받는 사람은 아이디(username)로 적는다. 대량 발송은 서버 길이 없어 화면에 두지 않는다 */
+export interface SendWhisperInput extends Omit<CreateWhisperInput, 'receiverId'> {
+  receiverUsername: string
+}
+
+/** 앞뒤 공백과 앞의 @ 를 걷는다 */
+export function normalizeUsername(value: string): string {
+  return value.trim().replace(/^@+/, '').trim()
+}
 
 /** 훅 반환 타입 */
 export interface UseWhisperReturn {
@@ -71,7 +80,7 @@ export interface UseWhisperCreatorReturn {
   /** 에러 메시지 */
   error: string | null
   /** 위스퍼 발송 */
-  sendWhisper: (input: CreateWhisperInput | BroadcastWhisperInput) => Promise<void>
+  sendWhisper: (input: SendWhisperInput) => Promise<void>
   /** 목록 새로고침 */
   refresh: () => Promise<void>
 }
@@ -95,7 +104,7 @@ function generateDemoWhisper(partial: Partial<Whisper>): Whisper {
     receiverId: 'demo-user',
     whisperType: 'NOTICE',
     payload: {
-      message: '안녕하세요! 이것은 테스트 위스퍼입니다.',
+      message: '', // 호출부(sendWhisper)가 payload 를 항상 덮어쓴다 — 가짜 문구를 두지 않는다
     },
     scheduledAt: null,
     sentAt: now,
@@ -600,94 +609,59 @@ export function useWhisperCreator(creatorId: string | null): UseWhisperCreatorRe
   // 위스퍼 발송
   // ============================================
 
-  const sendWhisper = useCallback(async (
-    input: CreateWhisperInput | BroadcastWhisperInput
-  ) => {
+  const sendWhisper = useCallback(async (input: SendWhisperInput) => {
     if (!creatorId || isSending) return
 
     setIsSending(true)
     setError(null)
 
     try {
+      const { receiverUsername, ...rest } = input
+      const username = normalizeUsername(receiverUsername)
+      if (!username) throw new Error('받는 사람 아이디를 적어 주세요')
+      const now = new Date().toISOString()
+
       if (IS_DEMO_MODE) {
-        // 데모 모드: 로컬 저장
-        await new Promise((resolve) => setTimeout(resolve, 1000)) // 시뮬레이션
-
-        const isBroadcast = !('receiverId' in input)
-        const now = new Date().toISOString()
-
-        if (isBroadcast) {
-          // 대량 발송 시뮬레이션 (3명에게 발송)
-          const demoReceivers = ['demo-user-1', 'demo-user-2', 'demo-user-3']
-          const newWhispers = demoReceivers.map((receiverId) =>
-            generateDemoWhisper({
-              senderId: creatorId,
-              receiverId,
-              whisperType: input.whisperType,
-              payload: input.payload,
-              scheduledAt: input.scheduledAt || null,
-              sentAt: input.scheduledAt ? null : now,
-              status: input.scheduledAt ? 'PENDING' : 'SENT',
-              theme: input.theme || 'NIGHT',
-            })
-          )
-
-          setSentWhispers((prev) => [...newWhispers, ...prev])
-          saveDemoSentWhispers([...newWhispers, ...sentWhispers])
-        } else {
-          // 개별 발송
-          const individualInput = input as CreateWhisperInput
-          const newWhisper = generateDemoWhisper({
-            senderId: creatorId,
-            receiverId: individualInput.receiverId,
-            whisperType: input.whisperType,
-            payload: input.payload,
-            scheduledAt: input.scheduledAt || null,
-            sentAt: input.scheduledAt ? null : now,
-            status: input.scheduledAt ? 'PENDING' : 'SENT',
-            theme: input.theme || 'NIGHT',
-          })
-
-          setSentWhispers((prev) => [newWhisper, ...prev])
-          saveDemoSentWhispers([newWhisper, ...sentWhispers])
-
-          // 데모: 받는 사람 로컬 스토리지에도 추가
-          const receivedWhispers = loadDemoWhispers()
-          saveDemoWhispers([newWhisper, ...receivedWhispers])
-        }
+        // 브라우저 모드: 서버가 없어 아이디를 그대로 받는 사람으로 쓴다
+        if (username === creatorId) throw new Error('나에게는 보낼 수 없어요')
+        const newWhisper = generateDemoWhisper({
+          senderId: creatorId,
+          receiverId: username,
+          whisperType: rest.whisperType,
+          payload: rest.payload,
+          scheduledAt: rest.scheduledAt || null,
+          sentAt: rest.scheduledAt ? null : now,
+          status: rest.scheduledAt ? 'PENDING' : 'SENT',
+          theme: rest.theme || 'NIGHT',
+        })
+        setSentWhispers((prev) => [newWhisper, ...prev])
+        saveDemoSentWhispers([newWhisper, ...sentWhispers])
       } else {
-        // Supabase 발송
         const { createClient } = await import('@/lib/supabase/client')
         const supabase = createClient()
 
-        const isBroadcast = !('receiverId' in input)
+        // 아이디(username) → 받는 사람 id
+        const { data: receiver, error: lookupError } = await supabase
+          .from('profiles')
+          .select('id')
+          .eq('username', username)
+          .maybeSingle()
+        if (lookupError) throw lookupError
+        if (!receiver) throw new Error('받는 사람을 찾지 못했어요')
+        if (receiver.id === creatorId) throw new Error('나에게는 보낼 수 없어요')
 
-        if (isBroadcast) {
-          // TODO: 대량 발송은 Supabase Edge Function으로 구현 필요
-          // 현재는 데모 모드에서만 시뮬레이션 가능
-          throw new Error('대량 발송은 아직 지원되지 않습니다. 개별 발송을 이용해주세요.')
-        } else {
-          // 개별 발송
-          const individualInput = input as CreateWhisperInput
-          const now = new Date().toISOString()
+        const { error: insertError } = await supabase.from('whispers').insert({
+          sender_id: creatorId,
+          receiver_id: receiver.id,
+          whisper_type: rest.whisperType,
+          payload: rest.payload as unknown as Json,
+          scheduled_at: rest.scheduledAt || null,
+          sent_at: rest.scheduledAt ? null : now,
+          status: rest.scheduledAt ? 'PENDING' : 'SENT',
+          theme: rest.theme || 'NIGHT',
+        })
+        if (insertError) throw insertError
 
-          const { error: insertError } = await supabase
-            .from('whispers')
-            .insert({
-              sender_id: creatorId,
-              receiver_id: individualInput.receiverId,
-              whisper_type: input.whisperType,
-              payload: input.payload as unknown as Json,
-              scheduled_at: input.scheduledAt || null,
-              sent_at: input.scheduledAt ? null : now,
-              status: input.scheduledAt ? 'PENDING' : 'SENT',
-              theme: input.theme || 'NIGHT',
-            })
-
-          if (insertError) throw insertError
-        }
-
-        // 목록 새로고침
         await loadSentWhispers()
       }
     } catch (err) {

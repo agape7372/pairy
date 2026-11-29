@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useCallback, useRef, useState, useEffect } from 'react'
+import React, { useCallback, useRef, useState, useEffect, useId } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import {
   Type,
@@ -9,27 +9,20 @@ import {
   Upload,
   X,
   ChevronDown,
-  ChevronRight,
   RotateCcw,
   FlipHorizontal,
   FlipVertical,
-  SunMedium,
-  Contrast,
-  // Sprint 30: 텍스트 효과
-  Sparkles,
-  PenLine,
   Eraser,
-  // Sprint 31: 스티커
   Sticker,
   Search,
   Trash2,
-  // Sprint 34: 유저 스티커
-  FolderHeart,
 } from 'lucide-react'
+import { PairDots } from '@/components/ui'
 import { cn } from '@/lib/utils/cn'
 import { useCanvasEditorStore } from '@/stores/canvasEditorStore'
 import type { InputFieldConfig, ImageSlot, ColorConfig, SlotImageTransform, ImageFilters, TextEffects, TextField, StickerLayer } from '@/types/template'
 import { ALL_STICKER_PACKS, searchStickers, type Sticker as StickerType } from '@/types/sticker'
+import type { Character } from '@/types/database.types'
 import {
   IMAGE_COMPRESSION_CONFIG,
   processImageFile,
@@ -48,6 +41,46 @@ import { UserStickerPanel } from '../stickers/UserStickerPanel'
 import { TextStylePanel } from '../text/TextStylePanel'
 
 // ============================================
+// 겉 문법(패널 안 공용)
+// ============================================
+
+const fieldLabel = 'block text-[13px] font-bold text-ink-soft'
+const fieldInput = cn(
+  'w-full rounded-[14px] border-[1.5px] border-line bg-card px-3.5 text-base text-ink md:text-[15px]',
+  'placeholder:text-ink-faint transition-colors hover:border-ink-faint focus:border-outline focus:outline-none'
+)
+/** 고르기 단추(눌림 상태 = 버터 스티커) */
+const toggleOption = (on: boolean) =>
+  cn(
+    'flex h-11 items-center justify-center gap-1.5 rounded-full border-[1.5px] px-3.5 text-[13px] font-bold',
+    'transition-[background-color,border-color,transform] duration-[80ms] ease-press active:translate-y-px',
+    on
+      ? 'border-outline bg-sticker-butter text-on-sticker'
+      : 'border-line bg-card text-ink-soft hover:border-outline hover:text-ink'
+  )
+const rangeInput = 'h-6 w-full cursor-pointer accent-ink'
+
+/** 영어(한글 없음) 라벨은 한국어 기본값으로 받친다 */
+const HANGUL = /[가-힣]/
+function koLabel(label: string | undefined, fallback: string): string {
+  return label && HANGUL.test(label) ? label : fallback
+}
+function koPlaceholder(placeholder: string | undefined): string | undefined {
+  return placeholder && HANGUL.test(placeholder) ? placeholder : undefined
+}
+const FIELD_FALLBACK: Record<string, string> = {
+  image: '그림',
+  textarea: '한마디',
+  date: '날짜',
+  select: '고르기',
+  text: '글',
+}
+
+/** 칸의 이름 칸(`nameA` 꼴, 없으면 첫 글 칸) — 자캐를 고르면 여기에 이름이 들어간다 */
+const nameFieldOf = (fields: InputFieldConfig[]) =>
+  fields.find((f) => f.type === 'text' && /^name/i.test(f.key)) ?? fields.find((f) => f.type === 'text')
+
+// ============================================
 // 서브 컴포넌트
 // ============================================
 
@@ -59,79 +92,71 @@ const TextInputField = React.forwardRef<HTMLInputElement | HTMLTextAreaElement |
   value: string
   onChange: (value: string) => void
 }>(function TextInputField({ field, value, onChange }, ref) {
+  const id = useId()
+  const label = koLabel(field.label, FIELD_FALLBACK[field.type] ?? '글')
+  const placeholder = koPlaceholder(field.placeholder)
+
+  let control: React.ReactNode
   if (field.type === 'textarea') {
-    return (
-      <div className="space-y-1">
-        <label className="block text-xs font-medium text-gray-600">
-          {field.label}
-          {field.required && <span className="text-red-400 ml-1">*</span>}
-        </label>
-        <textarea
-          ref={ref as React.Ref<HTMLTextAreaElement>}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder={field.placeholder}
-          rows={3}
-          className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-300 resize-none"
-        />
-      </div>
+    control = (
+      <textarea
+        id={id}
+        ref={ref as React.Ref<HTMLTextAreaElement>}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        rows={3}
+        className={cn(fieldInput, 'resize-none py-2.5 leading-relaxed')}
+      />
     )
-  }
-
-  if (field.type === 'date') {
-    return (
-      <div className="space-y-1">
-        <label className="block text-xs font-medium text-gray-600">
-          {field.label}
-        </label>
-        <input
-          ref={ref as React.Ref<HTMLInputElement>}
-          type="date"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-300"
-        />
-      </div>
-    )
-  }
-
-  if (field.type === 'select' && field.options) {
-    return (
-      <div className="space-y-1">
-        <label className="block text-xs font-medium text-gray-600">
-          {field.label}
-        </label>
-        <select
-          ref={ref as React.Ref<HTMLSelectElement>}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-300"
-        >
-          <option value="">선택하세요</option>
-          {field.options.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-      </div>
-    )
-  }
-
-  return (
-    <div className="space-y-1">
-      <label className="block text-xs font-medium text-gray-600">
-        {field.label}
-        {field.required && <span className="text-red-400 ml-1">*</span>}
-      </label>
+  } else if (field.type === 'date') {
+    control = (
       <input
+        id={id}
+        ref={ref as React.Ref<HTMLInputElement>}
+        type="date"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={cn(fieldInput, 'h-11')}
+      />
+    )
+  } else if (field.type === 'select' && field.options) {
+    control = (
+      <select
+        id={id}
+        ref={ref as React.Ref<HTMLSelectElement>}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={cn(fieldInput, 'h-11')}
+      >
+        <option value="">고르기</option>
+        {field.options.map((opt) => (
+          <option key={opt.value} value={opt.value}>
+            {opt.label}
+          </option>
+        ))}
+      </select>
+    )
+  } else {
+    control = (
+      <input
+        id={id}
         ref={ref as React.Ref<HTMLInputElement>}
         type="text"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        placeholder={field.placeholder}
-        className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-300"
+        placeholder={placeholder}
+        className={cn(fieldInput, 'h-11')}
       />
+    )
+  }
+
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={id} className={fieldLabel}>
+        {label}
+      </label>
+      {control}
     </div>
   )
 })
@@ -152,6 +177,7 @@ function ImageUploadField({
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [isDragging, setIsDragging] = useState(false)
+  const label = koLabel(field.label, '그림')
 
   const handleFileChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -188,72 +214,64 @@ function ImageUploadField({
     e.stopPropagation()
     setIsDragging(false)
 
-    const files = e.dataTransfer.files
-    if (files.length > 0) {
-      const file = files[0]
-      // 이미지 파일만 허용
-      if (file.type.startsWith('image/')) {
-        onUpload(file)
-      }
-    }
+    // 형식 · 크기 검사와 안내는 onUpload 한 곳에서(여기서 조용히 거르지 않는다)
+    const file = e.dataTransfer.files[0]
+    if (file) onUpload(file)
   }, [onUpload])
 
   const openFileDialog = useCallback(() => {
     fileInputRef.current?.click()
   }, [])
 
+  const dropProps = {
+    onDragOver: handleDragOver,
+    onDragEnter: handleDragEnter,
+    onDragLeave: handleDragLeave,
+    onDrop: handleDrop,
+  }
+
   return (
-    <div className="space-y-2">
-      <label className="block text-xs font-medium text-gray-600">
-        {field.label}
-        {field.required && <span className="text-red-400 ml-1">*</span>}
-      </label>
+    <div className="space-y-1.5">
+      <p className={fieldLabel}>{label}</p>
 
       {imageUrl ? (
         <div
           className={cn(
-            'relative group cursor-pointer rounded-xl overflow-hidden border-2 transition-colors',
-            isDragging ? 'border-primary-400 bg-primary-50' : 'border-transparent'
+            'relative overflow-hidden rounded-[14px] border-[1.5px] bg-paper-sunk',
+            isDragging ? 'border-outline' : 'border-line'
           )}
-          onClick={openFileDialog}
-          onDragOver={handleDragOver}
-          onDragEnter={handleDragEnter}
-          onDragLeave={handleDragLeave}
-          onDrop={handleDrop}
+          {...dropProps}
         >
-          <img
-            src={imageUrl}
-            alt={field.label}
-            className="w-full h-32 object-cover rounded-xl"
-          />
-          {/* 오버레이 - 호버 시 변경 안내 */}
-          <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-            <span className="text-white text-xs font-medium">클릭하여 변경</span>
-          </div>
-          {/* 삭제 버튼 */}
           <button
-            onClick={(e) => {
-              e.stopPropagation()
-              onRemove()
-            }}
-            className="absolute top-2 right-2 p-1.5 bg-black/60 text-white rounded-lg opacity-0 group-hover:opacity-100 transition-opacity focus:opacity-100"
-            aria-label={`${field.label} 이미지 삭제`}
+            type="button"
+            onClick={openFileDialog}
+            className="block w-full"
+            aria-label={`${label} 바꾸기`}
           >
-            <X className="w-4 h-4" aria-hidden="true" />
+            {/* eslint-disable-next-line @next/next/no-img-element -- blob/data URL 미리 보기 */}
+            <img src={imageUrl} alt="" className="h-32 w-full object-contain" />
+          </button>
+          <button
+            type="button"
+            onClick={onRemove}
+            className="absolute right-1 top-1 flex size-11 items-center justify-center"
+            aria-label={`${label} 그림 지우기`}
+          >
+            <span className="flex size-8 items-center justify-center rounded-full border-[1.5px] border-outline bg-card text-ink shadow-sticker-sm">
+              <X className="size-4" aria-hidden="true" />
+            </span>
           </button>
         </div>
       ) : (
         <div
           onClick={openFileDialog}
-          onDragOver={handleDragOver}
-          onDragEnter={handleDragEnter}
-          onDragLeave={handleDragLeave}
-          onDrop={handleDrop}
+          {...dropProps}
           className={cn(
-            'w-full h-32 border-2 border-dashed rounded-xl flex flex-col items-center justify-center gap-2 cursor-pointer transition-colors',
+            'flex h-28 w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[14px] border-[1.5px] border-dashed',
+            'text-[13px] font-bold transition-colors',
             isDragging
-              ? 'border-primary-400 bg-primary-50 text-primary-500'
-              : 'border-gray-300 text-gray-400 hover:border-primary-400 hover:text-primary-500'
+              ? 'border-outline bg-sticker-butter/40 text-ink'
+              : 'border-ink-faint/60 bg-paper-sunk text-ink-soft hover:border-outline hover:text-ink'
           )}
           role="button"
           tabIndex={0}
@@ -263,12 +281,10 @@ function ImageUploadField({
               openFileDialog()
             }
           }}
-          aria-label={`${field.label} 이미지 업로드`}
+          aria-label={`${label} 그림 올리기`}
         >
-          <Upload className="w-6 h-6" aria-hidden="true" />
-          <span className="text-xs text-center">
-            {isDragging ? '여기에 놓으세요' : '클릭 또는 드래그하여 업로드'}
-          </span>
+          <Upload className="size-5" aria-hidden="true" />
+          <span>그림 올리기</span>
         </div>
       )}
 
@@ -295,6 +311,8 @@ function ColorPickerField({
   value: string
   onChange: (value: string) => void
 }) {
+  const id = useId()
+  const label = koLabel(config.label, '색')
   // 버그 수정: 입력 중 타이핑 허용을 위한 로컬 상태 추가
   const [inputValue, setInputValue] = React.useState(value.toUpperCase())
 
@@ -321,29 +339,29 @@ function ColorPickerField({
   }
 
   return (
-    <div className="flex items-center gap-3">
-      <div className="flex-1">
-        <label className="block text-xs font-medium text-gray-600 mb-1">
-          {config.label}
-        </label>
-        <div className="flex items-center gap-2">
-          <input
-            type="color"
-            value={value}
-            onChange={(e) => onChange(e.target.value)}
-            className="w-10 h-10 rounded-lg border border-gray-200 cursor-pointer"
-          />
-          <input
-            type="text"
-            value={inputValue}
-            onChange={handleTextChange}
-            onBlur={handleBlur}
-            placeholder="#FFFFFF"
-            maxLength={7}
-            className="flex-1 px-3 py-2 text-sm font-mono border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-300"
-          />
-        </div>
-      </div>
+    <div className="grid grid-cols-[5.5rem_2.75rem_1fr] items-center gap-2">
+      <label htmlFor={id} className={cn(fieldLabel, 'truncate')}>
+        {label}
+      </label>
+      <input
+        id={id}
+        type="color"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={cn(
+          'size-11 cursor-pointer appearance-none overflow-hidden rounded-full border-[1.5px] border-outline bg-transparent p-0',
+          '[&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:border-none [&::-moz-color-swatch]:border-none'
+        )}
+      />
+      <input
+        type="text"
+        value={inputValue}
+        onChange={handleTextChange}
+        onBlur={handleBlur}
+        maxLength={7}
+        aria-label={`${label} 값`}
+        className={cn(fieldInput, 'h-11 font-mono uppercase tabular-nums')}
+      />
     </div>
   )
 }
@@ -392,7 +410,7 @@ function TextEffectsPanel({
     }
   }
 
-  // 글로우 토글
+  // 빛 번짐 토글
   const handleGlowToggle = () => {
     if (effects.glow) {
       onUpdateEffects({ glow: undefined })
@@ -406,70 +424,47 @@ function TextEffectsPanel({
     }
   }
 
+  const swatch = 'h-11 w-full cursor-pointer rounded-[14px] border-[1.5px] border-line bg-card p-1'
+  const sub = 'space-y-2 border-t border-line pt-3'
+  const subTitle = 'text-[12px] font-bold text-ink-faint'
+  const small = 'text-[12px] text-ink-soft'
+
   return (
-    <div className="space-y-4 p-4 bg-blue-50 rounded-lg border border-blue-200">
+    <section className="space-y-3 rounded-[20px] border-[1.5px] border-line bg-card p-4" aria-label="글 효과">
       <div className="flex items-center justify-between">
-        <h4 className="text-sm font-medium text-blue-800 flex items-center gap-2">
-          <Sparkles className="w-4 h-4" />
-          텍스트 효과
-        </h4>
+        <h4 className="text-[14px] font-bold text-ink">글 효과</h4>
         {(effects.shadow || effects.stroke || effects.glow) && (
           <button
+            type="button"
             onClick={onClearEffects}
-            className="text-xs text-blue-600 hover:text-blue-800 flex items-center gap-1"
+            className="flex h-11 items-center gap-1 rounded-full px-2 text-[12px] font-bold text-ink-soft hover:bg-paper-sunk hover:text-ink md:h-9"
           >
-            <Eraser className="w-3 h-3" />
+            <Eraser className="size-3.5" aria-hidden="true" />
             초기화
           </button>
         )}
       </div>
 
       {/* 효과 토글 버튼들 */}
-      <div className="flex flex-wrap gap-2">
-        <button
-          onClick={handleShadowToggle}
-          className={cn(
-            'px-3 py-1.5 text-xs rounded-full border transition-colors flex items-center gap-1',
-            effects.shadow
-              ? 'bg-blue-600 text-white border-blue-600'
-              : 'bg-white text-gray-600 border-gray-300 hover:border-blue-400'
-          )}
-        >
+      <div className="grid grid-cols-3 gap-2">
+        <button type="button" onClick={handleShadowToggle} aria-pressed={!!effects.shadow} className={toggleOption(!!effects.shadow)}>
           그림자
         </button>
-        <button
-          onClick={handleStrokeToggle}
-          className={cn(
-            'px-3 py-1.5 text-xs rounded-full border transition-colors flex items-center gap-1',
-            effects.stroke
-              ? 'bg-blue-600 text-white border-blue-600'
-              : 'bg-white text-gray-600 border-gray-300 hover:border-blue-400'
-          )}
-        >
-          <PenLine className="w-3 h-3" />
+        <button type="button" onClick={handleStrokeToggle} aria-pressed={!!effects.stroke} className={toggleOption(!!effects.stroke)}>
           외곽선
         </button>
-        <button
-          onClick={handleGlowToggle}
-          className={cn(
-            'px-3 py-1.5 text-xs rounded-full border transition-colors flex items-center gap-1',
-            effects.glow
-              ? 'bg-blue-600 text-white border-blue-600'
-              : 'bg-white text-gray-600 border-gray-300 hover:border-blue-400'
-          )}
-        >
-          <Sparkles className="w-3 h-3" />
-          글로우
+        <button type="button" onClick={handleGlowToggle} aria-pressed={!!effects.glow} className={toggleOption(!!effects.glow)}>
+          빛 번짐
         </button>
       </div>
 
       {/* 그림자 세부 설정 */}
       {effects.shadow && (
-        <div className="space-y-2 pt-2 border-t border-blue-200">
-          <p className="text-xs font-medium text-blue-700">그림자 설정</p>
+        <div className={sub}>
+          <p className={subTitle}>그림자</p>
           <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="text-xs text-gray-500">색상</label>
+            <label className="space-y-1">
+              <span className={small}>색</span>
               <input
                 type="color"
                 value={effects.shadow.color}
@@ -478,11 +473,11 @@ function TextEffectsPanel({
                     shadow: { ...effects.shadow!, color: e.target.value },
                   })
                 }
-                className="w-full h-8 rounded border border-gray-200 cursor-pointer"
+                className={swatch}
               />
-            </div>
-            <div>
-              <label className="text-xs text-gray-500">흐림 ({effects.shadow.blur}px)</label>
+            </label>
+            <label className="space-y-1">
+              <span className={small}>흐림 {effects.shadow.blur}px</span>
               <input
                 type="range"
                 min="0"
@@ -493,11 +488,11 @@ function TextEffectsPanel({
                     shadow: { ...effects.shadow!, blur: Number(e.target.value) },
                   })
                 }
-                className="w-full"
+                className={rangeInput}
               />
-            </div>
-            <div>
-              <label className="text-xs text-gray-500">X 오프셋 ({effects.shadow.offsetX}px)</label>
+            </label>
+            <label className="space-y-1">
+              <span className={small}>가로 {effects.shadow.offsetX}px</span>
               <input
                 type="range"
                 min="-20"
@@ -508,11 +503,11 @@ function TextEffectsPanel({
                     shadow: { ...effects.shadow!, offsetX: Number(e.target.value) },
                   })
                 }
-                className="w-full"
+                className={rangeInput}
               />
-            </div>
-            <div>
-              <label className="text-xs text-gray-500">Y 오프셋 ({effects.shadow.offsetY}px)</label>
+            </label>
+            <label className="space-y-1">
+              <span className={small}>세로 {effects.shadow.offsetY}px</span>
               <input
                 type="range"
                 min="-20"
@@ -523,20 +518,20 @@ function TextEffectsPanel({
                     shadow: { ...effects.shadow!, offsetY: Number(e.target.value) },
                   })
                 }
-                className="w-full"
+                className={rangeInput}
               />
-            </div>
+            </label>
           </div>
         </div>
       )}
 
       {/* 외곽선 세부 설정 */}
       {effects.stroke && (
-        <div className="space-y-2 pt-2 border-t border-blue-200">
-          <p className="text-xs font-medium text-blue-700">외곽선 설정</p>
+        <div className={sub}>
+          <p className={subTitle}>외곽선</p>
           <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="text-xs text-gray-500">색상</label>
+            <label className="space-y-1">
+              <span className={small}>색</span>
               <input
                 type="color"
                 value={typeof effects.stroke.color === 'string' ? effects.stroke.color : '#000000'}
@@ -545,11 +540,11 @@ function TextEffectsPanel({
                     stroke: { ...effects.stroke!, color: e.target.value },
                   })
                 }
-                className="w-full h-8 rounded border border-gray-200 cursor-pointer"
+                className={swatch}
               />
-            </div>
-            <div>
-              <label className="text-xs text-gray-500">두께 ({effects.stroke.width}px)</label>
+            </label>
+            <label className="space-y-1">
+              <span className={small}>두께 {effects.stroke.width}px</span>
               <input
                 type="range"
                 min="1"
@@ -560,20 +555,20 @@ function TextEffectsPanel({
                     stroke: { ...effects.stroke!, width: Number(e.target.value) },
                   })
                 }
-                className="w-full"
+                className={rangeInput}
               />
-            </div>
+            </label>
           </div>
         </div>
       )}
 
-      {/* 글로우 세부 설정 */}
+      {/* 빛 번짐 세부 설정 */}
       {effects.glow && (
-        <div className="space-y-2 pt-2 border-t border-blue-200">
-          <p className="text-xs font-medium text-blue-700">글로우 설정</p>
+        <div className={sub}>
+          <p className={subTitle}>빛 번짐</p>
           <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="text-xs text-gray-500">색상</label>
+            <label className="space-y-1">
+              <span className={small}>색</span>
               <input
                 type="color"
                 value={typeof effects.glow.color === 'string' ? effects.glow.color : '#FFFFFF'}
@@ -582,11 +577,11 @@ function TextEffectsPanel({
                     glow: { ...effects.glow!, color: e.target.value },
                   })
                 }
-                className="w-full h-8 rounded border border-gray-200 cursor-pointer"
+                className={swatch}
               />
-            </div>
-            <div>
-              <label className="text-xs text-gray-500">흐림 ({effects.glow.blur}px)</label>
+            </label>
+            <label className="space-y-1">
+              <span className={small}>흐림 {effects.glow.blur}px</span>
               <input
                 type="range"
                 min="1"
@@ -597,13 +592,13 @@ function TextEffectsPanel({
                     glow: { ...effects.glow!, blur: Number(e.target.value) },
                   })
                 }
-                className="w-full"
+                className={rangeInput}
               />
-            </div>
+            </label>
           </div>
         </div>
       )}
-    </div>
+    </section>
   )
 }
 
@@ -612,6 +607,8 @@ function TextEffectsPanel({
  */
 const SlotInputGroup = React.forwardRef<HTMLDivElement, {
   slot: ImageSlot
+  /** 0번 칸 = A(분홍) · 나머지 = B(민트) */
+  zone: 'A' | 'B'
   fields: InputFieldConfig[]
   formData: Record<string, string | undefined>
   imageUrl: string | null
@@ -631,6 +628,7 @@ const SlotInputGroup = React.forwardRef<HTMLDivElement, {
   onFiltersChange?: (filters: Partial<ImageFilters>) => void
 }>(function SlotInputGroup({
   slot,
+  zone,
   fields,
   formData,
   imageUrl,
@@ -650,31 +648,42 @@ const SlotInputGroup = React.forwardRef<HTMLDivElement, {
 }, ref) {
   const imageField = fields.find((f) => f.type === 'image')
   const textFields = fields.filter((f) => f.type !== 'image')
+  const name = koLabel(slot.name, `${zone}칸 자캐`)
+  const small = 'flex items-center justify-between text-[12px] font-bold text-ink-soft'
 
   return (
     <div
       ref={ref}
       className={cn(
-        'border rounded-xl overflow-hidden transition-colors',
-        isSelected ? 'border-primary-400 ring-2 ring-primary-200' : 'border-gray-200'
+        'overflow-hidden rounded-[20px] border-[1.5px] bg-card transition-colors',
+        isSelected ? 'border-outline' : 'border-line'
       )}
     >
       <button
+        type="button"
         onClick={onToggle}
-        className="w-full px-4 py-3 flex items-center justify-between bg-gray-50 hover:bg-gray-100 transition-colors"
+        className="flex h-12 w-full items-center gap-2.5 px-4 text-left"
         aria-expanded={isExpanded}
         aria-controls={`slot-content-${slot.id}`}
       >
-        <span className="font-medium text-gray-700">{slot.name}</span>
-        {isExpanded ? (
-          <ChevronDown className="w-4 h-4 text-gray-400" aria-hidden="true" />
-        ) : (
-          <ChevronRight className="w-4 h-4 text-gray-400" aria-hidden="true" />
-        )}
+        <span
+          className={cn(
+            'flex size-6 shrink-0 items-center justify-center rounded-full border-[1.5px] border-outline text-[11px] font-extrabold text-on-sticker',
+            zone === 'A' ? 'bg-sticker-pink' : 'bg-sticker-mint'
+          )}
+          aria-hidden="true"
+        >
+          {zone}
+        </span>
+        <span className="min-w-0 flex-1 truncate text-[15px] font-bold text-ink">{name}</span>
+        <ChevronDown
+          className={cn('size-4 text-ink-faint transition-transform duration-150', !isExpanded && '-rotate-90')}
+          aria-hidden="true"
+        />
       </button>
 
       {isExpanded && (
-        <div id={`slot-content-${slot.id}`} className="p-4 space-y-4">
+        <div id={`slot-content-${slot.id}`} className="space-y-4 px-4 pb-4">
           {imageField && (
             <ImageUploadField
               field={imageField}
@@ -684,133 +693,98 @@ const SlotInputGroup = React.forwardRef<HTMLDivElement, {
             />
           )}
 
-          {/* 이미지 위치 리셋 버튼 */}
-          {imageUrl && hasTransform && onResetTransform && (
-            <button
-              onClick={onResetTransform}
-              className="w-full flex items-center justify-center gap-2 px-3 py-2 text-sm text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
-            >
-              <RotateCcw className="w-4 h-4" />
-              이미지 위치 초기화
-            </button>
-          )}
-
           {/* Sprint 29: 이미지 편집 강화 */}
           {imageUrl && (
-            <div className="space-y-3 border-t border-gray-100 pt-3 mt-3">
-              {/* 반전 버튼 */}
-              <div className="flex gap-2">
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-2">
                 <button
+                  type="button"
                   onClick={onFlipX}
-                  className={cn(
-                    "flex-1 flex items-center justify-center gap-2 px-3 py-2 text-sm rounded-lg transition-colors",
-                    slotTransform?.flipX 
-                      ? "bg-primary-100 text-primary-700 border border-primary-300" 
-                      : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-                  )}
+                  aria-pressed={!!slotTransform?.flipX}
+                  className={toggleOption(!!slotTransform?.flipX)}
                   title="좌우 반전"
                 >
-                  <FlipHorizontal className="w-4 h-4" />
+                  <FlipHorizontal className="size-4" aria-hidden="true" />
                   좌우
                 </button>
                 <button
+                  type="button"
                   onClick={onFlipY}
-                  className={cn(
-                    "flex-1 flex items-center justify-center gap-2 px-3 py-2 text-sm rounded-lg transition-colors",
-                    slotTransform?.flipY 
-                      ? "bg-primary-100 text-primary-700 border border-primary-300" 
-                      : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-                  )}
+                  aria-pressed={!!slotTransform?.flipY}
+                  className={toggleOption(!!slotTransform?.flipY)}
                   title="상하 반전"
                 >
-                  <FlipVertical className="w-4 h-4" />
+                  <FlipVertical className="size-4" aria-hidden="true" />
                   상하
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onFiltersChange?.({ grayscale: !slotTransform?.filters?.grayscale })}
+                  aria-pressed={!!slotTransform?.filters?.grayscale}
+                  className={toggleOption(!!slotTransform?.filters?.grayscale)}
+                >
+                  흑백
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onFiltersChange?.({ sepia: !slotTransform?.filters?.sepia })}
+                  aria-pressed={!!slotTransform?.filters?.sepia}
+                  className={toggleOption(!!slotTransform?.filters?.sepia)}
+                >
+                  세피아
                 </button>
               </div>
 
-              {/* 투명도 슬라이더 */}
-              <div className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-medium text-gray-600">투명도</label>
-                  <span className="text-xs text-gray-500">
-                    {Math.round((slotTransform?.opacity ?? 1) * 100)}%
-                  </span>
-                </div>
+              <label className="block space-y-1">
+                <span className={small}>
+                  투명도
+                  <span className="tabular-nums">{Math.round((slotTransform?.opacity ?? 1) * 100)}%</span>
+                </span>
                 <input
                   type="range"
                   min="0"
                   max="100"
                   value={Math.round((slotTransform?.opacity ?? 1) * 100)}
                   onChange={(e) => onOpacityChange?.(Number(e.target.value) / 100)}
-                  className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-primary-500"
+                  className={rangeInput}
                 />
-              </div>
+              </label>
+              <label className="block space-y-1">
+                <span className={small}>
+                  밝기
+                  <span className="tabular-nums">{slotTransform?.filters?.brightness ?? 0}</span>
+                </span>
+                <input
+                  type="range"
+                  min="-100"
+                  max="100"
+                  value={slotTransform?.filters?.brightness ?? 0}
+                  onChange={(e) => onFiltersChange?.({ brightness: Number(e.target.value) })}
+                  className={rangeInput}
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className={small}>
+                  대비
+                  <span className="tabular-nums">{slotTransform?.filters?.contrast ?? 0}</span>
+                </span>
+                <input
+                  type="range"
+                  min="-100"
+                  max="100"
+                  value={slotTransform?.filters?.contrast ?? 0}
+                  onChange={(e) => onFiltersChange?.({ contrast: Number(e.target.value) })}
+                  className={rangeInput}
+                />
+              </label>
 
-              {/* 필터 토글 */}
-              <div className="flex gap-2">
-                <button
-                  onClick={() => onFiltersChange?.({ grayscale: !slotTransform?.filters?.grayscale })}
-                  className={cn(
-                    "flex-1 flex items-center justify-center gap-2 px-3 py-2 text-sm rounded-lg transition-colors",
-                    slotTransform?.filters?.grayscale 
-                      ? "bg-gray-700 text-white" 
-                      : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-                  )}
-                  title="흑백"
-                >
-                  <Contrast className="w-4 h-4" />
-                  흑백
+              {/* 그림 되돌리기 — 자리뿐 아니라 크기 · 돌림 · 뒤집기 · 보정까지 처음으로 */}
+              {hasTransform && onResetTransform && (
+                <button type="button" onClick={onResetTransform} className={cn(toggleOption(false), 'w-full')}>
+                  <RotateCcw className="size-4" aria-hidden="true" />
+                  처음대로
                 </button>
-                <button
-                  onClick={() => onFiltersChange?.({ sepia: !slotTransform?.filters?.sepia })}
-                  className={cn(
-                    "flex-1 flex items-center justify-center gap-2 px-3 py-2 text-sm rounded-lg transition-colors",
-                    slotTransform?.filters?.sepia 
-                      ? "bg-amber-100 text-amber-700 border border-amber-300" 
-                      : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-                  )}
-                  title="세피아"
-                >
-                  <SunMedium className="w-4 h-4" />
-                  세피아
-                </button>
-              </div>
-
-              {/* 밝기/대비 슬라이더 */}
-              <div className="space-y-2">
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-medium text-gray-600">밝기</label>
-                    <span className="text-xs text-gray-500">
-                      {slotTransform?.filters?.brightness ?? 0}
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min="-100"
-                    max="100"
-                    value={slotTransform?.filters?.brightness ?? 0}
-                    onChange={(e) => onFiltersChange?.({ brightness: Number(e.target.value) })}
-                    className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-primary-500"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-medium text-gray-600">대비</label>
-                    <span className="text-xs text-gray-500">
-                      {slotTransform?.filters?.contrast ?? 0}
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min="-100"
-                    max="100"
-                    value={slotTransform?.filters?.contrast ?? 0}
-                    onChange={(e) => onFiltersChange?.({ contrast: Number(e.target.value) })}
-                    className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-primary-500"
-                  />
-                </div>
-              </div>
+              )}
             </div>
           )}
 
@@ -862,36 +836,32 @@ function StickerPanel({
     ? searchResults
     : currentPack?.stickers || []
 
+  const segment = (on: boolean) =>
+    cn(
+      'flex h-10 items-center justify-center rounded-full text-[13px] font-bold transition-colors duration-[80ms]',
+      on ? 'border-[1.5px] border-outline bg-card text-ink' : 'text-ink-soft hover:text-ink'
+    )
+
   return (
     <div className="space-y-4">
       {/* 메인 탭: 내 스티커 / 스티커 팩 */}
-      <div className="flex gap-2">
+      <div className="grid grid-cols-2 gap-1 rounded-full bg-paper-sunk p-1" role="tablist" aria-label="스티커 종류">
         <button
+          type="button"
           onClick={() => setActiveTab('my')}
-          className={cn(
-            'flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-sm font-medium rounded-xl transition-all duration-200',
-            activeTab === 'my'
-              ? 'bg-primary-400 text-white shadow-sm'
-              : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-          )}
+          className={segment(activeTab === 'my')}
           aria-selected={activeTab === 'my'}
           role="tab"
         >
-          <FolderHeart className="w-4 h-4" />
           내 스티커
         </button>
         <button
+          type="button"
           onClick={() => setActiveTab('packs')}
-          className={cn(
-            'flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-sm font-medium rounded-xl transition-all duration-200',
-            activeTab === 'packs'
-              ? 'bg-primary-400 text-white shadow-sm'
-              : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-          )}
+          className={segment(activeTab === 'packs')}
           aria-selected={activeTab === 'packs'}
           role="tab"
         >
-          <Sticker className="w-4 h-4" />
           스티커 팩
         </button>
       </div>
@@ -909,30 +879,26 @@ function StickerPanel({
         <>
           {/* 검색 */}
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-ink-faint" aria-hidden="true" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="스티커 검색..."
-              className="w-full pl-9 pr-3 py-2 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-300"
+              placeholder="스티커 찾기"
+              className={cn(fieldInput, 'h-11 pl-10')}
               aria-label="스티커 검색"
             />
           </div>
 
           {/* 팩 선택 탭 */}
           {!searchQuery.trim() && (
-            <div className="flex gap-2 overflow-x-auto pb-1" role="tablist">
+            <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="tablist" aria-label="스티커 팩">
               {ALL_STICKER_PACKS.map((pack) => (
                 <button
+                  type="button"
                   key={pack.id}
                   onClick={() => setActivePack(pack.id)}
-                  className={cn(
-                    'px-3 py-1.5 text-sm rounded-full whitespace-nowrap transition-colors',
-                    activePack === pack.id
-                      ? 'bg-primary-400 text-white'
-                      : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                  )}
+                  className={cn(toggleOption(activePack === pack.id), 'shrink-0 whitespace-nowrap md:h-9')}
                   role="tab"
                   aria-selected={activePack === pack.id}
                 >
@@ -943,56 +909,52 @@ function StickerPanel({
           )}
 
           {/* 스티커 그리드 */}
-          {displayStickers.length > 0 && (
+          {displayStickers.length > 0 ? (
             <div className="grid grid-cols-4 gap-2">
               {displayStickers.map((sticker) => (
                 <button
+                  type="button"
                   key={sticker.id}
                   onClick={() => onAddSticker(sticker)}
-                  className="aspect-square flex items-center justify-center bg-gray-50 hover:bg-primary-50 rounded-xl transition-colors border border-gray-200 hover:border-primary-300 overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-400"
+                  className={cn(
+                    'aspect-square overflow-hidden rounded-[14px] border-[1.5px] border-line bg-card p-1.5',
+                    'transition-[border-color,transform] duration-[80ms] ease-press hover:border-outline active:translate-y-px'
+                  )}
                   title={sticker.tags.join(', ')}
-                  aria-label={`${sticker.tags[0] || 'sticker'} 스티커 추가`}
+                  aria-label={`${sticker.tags[0] || '스티커'} 스티커 추가`}
                 >
+                  {/* eslint-disable-next-line @next/next/no-img-element -- 정적 스티커 그림 */}
                   <img
                     src={sticker.thumbnailUrl || sticker.imageUrl}
-                    alt={sticker.tags[0] || 'sticker'}
-                    className="w-full h-full object-contain p-1"
+                    alt=""
+                    className="size-full object-contain"
                     loading="lazy"
                   />
                 </button>
               ))}
             </div>
-          )}
-
-          {displayStickers.length === 0 && (
-            <div className="text-center py-8">
-              <Sticker className="w-12 h-12 text-gray-300 mx-auto mb-2" />
-              <p className="text-gray-400 text-sm">
-                {searchQuery.trim() ? '검색 결과가 없습니다' : '스티커 준비 중입니다'}
-              </p>
-              <p className="text-gray-300 text-xs mt-1">
-                곧 다양한 스티커가 추가됩니다
-              </p>
-            </div>
+          ) : (
+            <p className="py-8 text-center text-[14px] text-ink-soft">
+              {searchQuery.trim() ? '찾는 스티커가 없어요' : '스티커가 없어요'}
+            </p>
           )}
         </>
       )}
 
       {/* 배치된 스티커 목록 */}
       {stickers.length > 0 && (
-        <div className="border-t border-gray-200 pt-4 mt-4">
-          <h4 className="text-xs font-medium text-gray-600 mb-2">
-            배치된 스티커 ({stickers.length})
+        <div className="space-y-2 border-t border-line pt-4">
+          <h4 className="text-[12px] font-bold text-ink-faint">
+            붙인 스티커 {stickers.length}
           </h4>
-          <div className="space-y-2 max-h-48 overflow-y-auto">
-            {stickers.map((sticker) => (
+          <div className="max-h-48 space-y-2 overflow-y-auto">
+            {stickers.map((sticker, index) => (
               <div
                 key={sticker.id}
+                aria-label={`붙인 스티커 ${index + 1}`}
                 className={cn(
-                  'flex items-center justify-between p-2 rounded-lg border transition-colors cursor-pointer',
-                  selectedStickerId === sticker.id
-                    ? 'border-primary-400 bg-primary-50'
-                    : 'border-gray-200 hover:border-gray-300'
+                  'flex cursor-pointer items-center justify-between rounded-[14px] border-[1.5px] bg-card py-1 pl-2 pr-1 transition-colors',
+                  selectedStickerId === sticker.id ? 'border-outline' : 'border-line hover:border-ink-faint'
                 )}
                 onClick={() => onSelectSticker(sticker.id)}
                 role="button"
@@ -1005,25 +967,24 @@ function StickerPanel({
                 aria-pressed={selectedStickerId === sticker.id}
               >
                 <div className="flex items-center gap-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- 붙인 스티커 미리 보기 */}
                   <img
                     src={sticker.imageUrl}
-                    alt="sticker"
-                    className="w-8 h-8 object-contain"
+                    alt=""
+                    className="size-9 object-contain"
                   />
-                  <span className="text-xs text-gray-500">
-                    {Math.round(sticker.transform.width)}×{Math.round(sticker.transform.height)}
-                  </span>
                 </div>
                 <button
+                  type="button"
                   onClick={(e) => {
                     e.stopPropagation()
                     onRemoveSticker(sticker.id)
                   }}
-                  className="p-1 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
-                  title="스티커 삭제"
-                  aria-label="스티커 삭제"
+                  className="flex size-11 items-center justify-center rounded-full text-ink-soft transition-colors hover:bg-paper-sunk hover:text-error-dark"
+                  title="스티커 지우기"
+                  aria-label="스티커 지우기"
                 >
-                  <Trash2 className="w-4 h-4" />
+                  <Trash2 className="size-4" aria-hidden="true" />
                 </button>
               </div>
             ))}
@@ -1040,21 +1001,36 @@ function StickerPanel({
 
 type Tab = 'slots' | 'general' | 'colors' | 'stickers'
 
+const TABS: { id: Tab; label: string; icon: typeof ImageIcon }[] = [
+  { id: 'slots', label: '자캐', icon: ImageIcon },
+  { id: 'general', label: '글', icon: Type },
+  { id: 'stickers', label: '스티커', icon: Sticker }, // Sprint 31
+  { id: 'colors', label: '색', icon: Palette },
+]
+
+const isMobileViewport = () =>
+  typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches
+
 export interface EditorAssetContext {
   userId: string
   documentId: string
 }
 
 interface EditorSidebarProps {
+  /** 모바일 패널 열림(데스크톱은 늘 보임) */
   isOpen?: boolean
-  onClose?: () => void
+  onOpenChange?: (open: boolean) => void
   assetContext?: EditorAssetContext
   onAssetError?: (error: Error) => void
 }
 
+/**
+ * 편집 패널 — 한 벌만 마운트한다.
+ * 데스크톱: 오른쪽 패널(위 탭 4칸). 모바일: 아래 도구 줄 4칸 + 그 위로 열리는 패널(화면 절반까지).
+ */
 export default function EditorSidebar({
   isOpen = true,
-  onClose,
+  onOpenChange,
   assetContext,
   onAssetError,
 }: EditorSidebarProps) {
@@ -1067,6 +1043,7 @@ export default function EditorSidebar({
     selectedSlotId,
     selectedTextId,
     selectedStickerId, // Sprint 31
+    selectionNonce,
     documentGeneration,
     updateFormField,
     updateImage,
@@ -1094,6 +1071,7 @@ export default function EditorSidebar({
       selectedSlotId: state.selectedSlotId,
       selectedTextId: state.selectedTextId,
       selectedStickerId: state.selectedStickerId,
+      selectionNonce: state.selectionNonce,
       documentGeneration: state.documentGeneration,
       updateFormField: state.updateFormField,
       updateImage: state.updateImage,
@@ -1163,15 +1141,15 @@ export default function EditorSidebar({
   }, [assetDocumentId, assetUserId])
 
   // 버그 수정: 템플릿 변경 시 expandedSlots 동기화
+  // 틀이 바뀔 때만(칸 목록 기준) — 글 꾸미기 · 스티커처럼 templateConfig 가 바뀔 때마다 접어 둔 칸이 다시 펼쳐지지 않게
+  const slotIdsKey = templateConfig?.layers.slots.map((s) => s.id).join('|') ?? ''
   useEffect(() => {
-    if (templateConfig?.layers.slots) {
-      setExpandedSlots(new Set(templateConfig.layers.slots.map((s) => s.id)))
-    }
-  }, [templateConfig])
+    if (slotIdsKey) setExpandedSlots(new Set(slotIdsKey.split('|')))
+  }, [slotIdsKey])
 
-  // 슬롯 선택 시 자동 탭 전환 및 스크롤
+  // 슬롯을 누를 때만(같은 칸을 다시 눌러도 selectionNonce 로) 자동 탭 전환 및 스크롤. 틀 내용 변경 — 스티커 붙이기 등 — 에는 반응하지 않는다
   useEffect(() => {
-    if (selectedSlotId && templateConfig) {
+    if (selectedSlotId && useCanvasEditorStore.getState().templateConfig) {
       // 슬롯 탭으로 전환
       setActiveTab('slots')
 
@@ -1190,10 +1168,11 @@ export default function EditorSidebar({
         }
       }, 100)
     }
-  }, [selectedSlotId, templateConfig])
+  }, [selectedSlotId, selectionNonce])
 
-  // 텍스트 선택 시 해당 필드로 스크롤
+  // 글을 누를 때만(다시 눌러도 selectionNonce 로) 해당 필드로 스크롤. 글 꾸미기로 templateConfig 가 바뀔 때는 그대로
   useEffect(() => {
+    const templateConfig = useCanvasEditorStore.getState().templateConfig
     if (selectedTextId && templateConfig) {
       // 텍스트 ID로 입력 필드 찾기 (textId는 보통 field.key와 매핑됨)
       const field = templateConfig.inputFields.find(f => f.key === selectedTextId)
@@ -1220,7 +1199,7 @@ export default function EditorSidebar({
         }
       }
     }
-  }, [selectedTextId, templateConfig])
+  }, [selectedTextId, selectionNonce])
 
   const revokeBlobUrl = useCallback((url: string) => {
     if (!url.startsWith('blob:')) return
@@ -1247,17 +1226,16 @@ export default function EditorSidebar({
       latestUploadBySlotRef.current.set(dataKey, requestId)
       let processedBlobUrl: string | null = null
 
-      // 지원되는 형식과 원본 크기를 디코딩 전에 확인한다.
+      // 지원되는 형식과 원본 크기를 디코딩 전에 확인하고, 거절하면 안내한다(파일 고르기 · 끌어다 놓기 · 자캐 그림 공통).
+      let rejection: string | null = null
       if (!isSupportedImageType(file)) {
-        console.warn('지원되지 않는 이미지 형식:', file.type)
-        latestUploadBySlotRef.current.delete(dataKey)
-        return
+        rejection = '지원하지 않는 그림 형식이에요'
+      } else if (file.size > IMAGE_COMPRESSION_CONFIG.maxSourceFileSize) {
+        rejection = `${IMAGE_COMPRESSION_CONFIG.maxSourceFileSize / 1024 / 1024}MB보다 큰 그림은 올릴 수 없어요`
       }
-      if (file.size > IMAGE_COMPRESSION_CONFIG.maxSourceFileSize) {
-        console.warn(
-          `이미지 파일은 ${formatFileSize(IMAGE_COMPRESSION_CONFIG.maxSourceFileSize)} 이하여야 합니다.`
-        )
+      if (rejection) {
         latestUploadBySlotRef.current.delete(dataKey)
+        onAssetError?.(new Error(rejection))
         return
       }
 
@@ -1302,7 +1280,7 @@ export default function EditorSidebar({
           if (uploaded.error || !uploaded.url || !uploaded.path) {
             if (uploaded.path) await deleteEditorImage(uploaded.path)
             const uploadError =
-              uploaded.error || new Error('에디터 이미지 업로드에 실패했습니다.')
+              uploaded.error || new Error('그림을 올리지 못했어요. 다시 시도해 주세요')
             console.error('에디터 이미지 업로드 실패:', uploadError)
             onAssetError?.(uploadError)
             latestUploadBySlotRef.current.delete(dataKey)
@@ -1332,7 +1310,7 @@ export default function EditorSidebar({
           const uploadError =
             error instanceof Error
               ? error
-              : new Error('에디터 이미지 처리에 실패했습니다.')
+              : new Error('그림을 올리지 못했어요. 다시 시도해 주세요')
           onAssetError?.(uploadError)
           latestUploadBySlotRef.current.delete(dataKey)
           return
@@ -1350,6 +1328,33 @@ export default function EditorSidebar({
       revokeBlobUrl,
       updateImage,
     ]
+  )
+
+  // 자캐 고르기: 그 칸의 이름 · 칸 색(A = primaryColor · B = secondaryColor) · 그림을 채운다. 그림은 올리기와 같은 길로.
+  const handlePickCharacter = useCallback(
+    async (slotIndex: number, character: Character) => {
+      const config = useCanvasEditorStore.getState().templateConfig
+      const slot = config?.layers.slots[slotIndex]
+      if (!config || !slot) return
+
+      const nameField = nameFieldOf(config.inputFields.filter((f) => f.slotId === slot.id))
+      if (nameField) updateFormField(nameField.key, character.name)
+
+      const colorKey = slotIndex === 0 ? 'primaryColor' : 'secondaryColor'
+      const color = (character.metadata as { mainColor?: string } | null)?.mainColor || character.color
+      if (color && config.colors.some((c) => c.key === colorKey)) updateColor(colorKey, color)
+
+      if (!character.avatar_url) return
+      try {
+        const blob = await (await fetch(character.avatar_url)).blob()
+        await handleImageUpload(slot.dataKey, slot.id)(
+          new File([blob], `${character.name}.${blob.type.split('/')[1] || 'png'}`, { type: blob.type })
+        )
+      } catch {
+        onAssetError?.(new Error('자캐 그림을 불러오지 못했어요'))
+      }
+    },
+    [handleImageUpload, onAssetError, updateColor, updateFormField]
   )
 
   const handleImageRemove = useCallback(
@@ -1375,7 +1380,7 @@ export default function EditorSidebar({
         ) {
           const response = await fetch(imageUrl)
           if (!response.ok) {
-            throw new Error('개인 스티커 이미지를 읽을 수 없습니다.')
+            throw new Error('스티커를 넣지 못했어요. 다시 시도해 주세요')
           }
 
           const uploaded = await uploadEditorImage(
@@ -1389,10 +1394,14 @@ export default function EditorSidebar({
             if (uploaded.path) await deleteEditorImage(uploaded.path)
             throw (
               uploaded.error ||
-              new Error('개인 스티커를 에디터에 저장하지 못했습니다.')
+              new Error('스티커를 넣지 못했어요. 다시 시도해 주세요')
             )
           }
           imageUrl = uploaded.url
+        } else if (imageUrl.startsWith('blob:')) {
+          // 보관함의 주소를 같이 쓰면 보관함에서 지울 때 캔버스에 붙인 그림까지 죽는다(저장도 깨진다).
+          // 캔버스 몫을 따로 만든다 — 이 주소의 수명은 스토어가 맡는다(revokeUnreferencedBlobUrls).
+          imageUrl = URL.createObjectURL(await (await fetch(imageUrl)).blob())
         }
 
         const activeAssetContext = activeAssetContextRef.current
@@ -1405,16 +1414,19 @@ export default function EditorSidebar({
 
         if (!isCurrent || !activeConfig) {
           if (uploadedPath) await deleteEditorImage(uploadedPath)
+          else if (imageUrl !== sticker.imageUrl) URL.revokeObjectURL(imageUrl)
           return
         }
 
+        // 연달아 붙이면 한가운데에 겹쳐 앞의 것이 가려진다 → 조금씩 비껴 놓는다(여섯 장마다 제자리로)
+        const shift = ((activeConfig.layers.stickers?.length ?? 0) % 6) * 28
         const newSticker: StickerLayer = {
           id: `sticker-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`,
           stickerId: sticker.id,
           imageUrl,
           transform: {
-            x: activeConfig.canvas.width / 2 - sticker.defaultSize.width / 2,
-            y: activeConfig.canvas.height / 2 - sticker.defaultSize.height / 2,
+            x: activeConfig.canvas.width / 2 - sticker.defaultSize.width / 2 + shift,
+            y: activeConfig.canvas.height / 2 - sticker.defaultSize.height / 2 + shift,
             width: sticker.defaultSize.width,
             height: sticker.defaultSize.height,
             rotation: 0,
@@ -1429,24 +1441,28 @@ export default function EditorSidebar({
         onAssetError?.(
           stickerError instanceof Error
             ? stickerError
-            : new Error('개인 스티커를 추가하지 못했습니다.')
+            : new Error('스티커를 넣지 못했어요. 다시 시도해 주세요')
         )
       }
     },
     [addSticker, onAssetError]
   )
 
+  // 도구 줄 · 탭: 데스크톱은 탭만 바꾸고, 모바일은 패널을 열거나(같은 탭을 다시 누르면) 닫는다.
+  const handleTabClick = (tab: Tab) => {
+    if (isMobileViewport()) {
+      onOpenChange?.(!(isOpen && activeTab === tab))
+    }
+    setActiveTab(tab)
+  }
+
   if (!templateConfig) {
     return (
       <aside
-        className={cn(
-          'bg-white border-l border-gray-200 flex items-center justify-center w-72',
-          'fixed right-0 top-0 bottom-0 z-50',
-          'md:relative md:z-0',
-          isOpen ? 'translate-x-0' : 'translate-x-full md:translate-x-0'
-        )}
+        className="flex h-16 shrink-0 items-center justify-center border-t border-line bg-paper md:h-auto md:w-[340px] md:border-l md:border-t-0"
+        aria-label="고치기 패널"
       >
-        <p className="text-gray-400 text-sm">템플릿을 불러오는 중...</p>
+        <PairDots label="패널 불러오는 중" />
       </aside>
     )
   }
@@ -1464,6 +1480,12 @@ export default function EditorSidebar({
     (f) => !f.slotId && f.type !== 'color'
   )
 
+  const characterSlots = slotFieldGroups.map(({ fields }, index) => {
+    const nameKey = nameFieldOf(fields)?.key
+    return { zone: index === 0 ? ('A' as const) : ('B' as const), pickedName: nameKey ? formData[nameKey] : undefined }
+  })
+  const pickCharacter = (index: number, character: Character) => void handlePickCharacter(index, character)
+
   const toggleSlotExpand = (slotId: string) => {
     setExpandedSlots((prev) => {
       const next = new Set(prev)
@@ -1476,215 +1498,225 @@ export default function EditorSidebar({
     })
   }
 
+  const activeLabel = TABS.find((t) => t.id === activeTab)?.label
+
   return (
-    <>
-      {/* 모바일 오버레이 백드롭 */}
-      {isOpen && onClose && (
-        <div
-          className="fixed inset-0 bg-black/30 z-40 md:hidden"
-          onClick={onClose}
-        />
+    <aside
+      id="editor-sidebar"
+      className={cn(
+        'flex shrink-0 flex-col-reverse border-t border-line bg-paper',
+        'md:w-[340px] md:flex-col md:border-l md:border-t-0'
       )}
-
-      <aside
-        id="editor-sidebar"
-        className={cn(
-          'bg-white border-l border-gray-200 flex flex-col h-full w-72',
-          // 모바일: 오버레이 슬라이드 (기본 숨김)
-          'fixed right-0 top-0 bottom-0 z-50 transition-transform duration-300',
-          'md:relative md:z-0 md:translate-x-0 md:transition-none',
-          // 모바일에서만 토글 적용
-          isOpen ? 'translate-x-0' : 'translate-x-full md:translate-x-0'
-        )}
-        aria-label="편집 패널"
+      aria-label="고치기 패널"
+    >
+      {/* 탭 — 모바일은 화면 아래 도구 줄, 데스크톱은 패널 머리 */}
+      <div
+        className="grid shrink-0 grid-cols-4 px-1 pb-[env(safe-area-inset-bottom)] md:gap-1 md:border-b md:border-line md:p-3"
+        role="tablist"
+        aria-label="고치기 메뉴"
       >
-        {/* 모바일 닫기 버튼 */}
-        {onClose && (
-          <button
-            onClick={onClose}
-            className="absolute top-3 left-3 p-2 text-gray-500 hover:bg-gray-100 rounded-lg md:hidden"
-            aria-label="편집 패널 닫기"
-          >
-            <X className="w-5 h-5" aria-hidden="true" />
-          </button>
-        )}
-
-        {/* 탭 헤더 */}
-        <div className="flex border-b border-gray-200 pt-12 md:pt-0" role="tablist" aria-label="편집 옵션">
-        {[
-          { id: 'slots' as Tab, label: '캐릭터', icon: ImageIcon },
-          { id: 'general' as Tab, label: '텍스트', icon: Type },
-          { id: 'stickers' as Tab, label: '스티커', icon: Sticker }, // Sprint 31
-          { id: 'colors' as Tab, label: '색상', icon: Palette },
-        ].map((tab) => {
+        {TABS.map((tab) => {
           const Icon = tab.icon
           const isActive = activeTab === tab.id
+          const isLit = isActive && isOpen
           return (
             <button
+              type="button"
               key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => handleTabClick(tab.id)}
               className={cn(
-                'flex-1 py-3 flex items-center justify-center gap-1.5 text-sm font-medium transition-colors',
+                'group flex h-16 flex-col items-center justify-center gap-1 text-[12px] font-bold',
+                'md:h-10 md:flex-row md:gap-1.5 md:rounded-full md:border-[1.5px] md:text-[13px]',
+                'transition-[color,background-color,border-color] duration-[80ms]',
+                isLit ? 'text-ink' : 'text-ink-soft hover:text-ink',
                 isActive
-                  ? 'text-primary-600 border-b-2 border-primary-400'
-                  : 'text-gray-500 hover:text-gray-700'
+                  ? 'md:border-outline md:bg-card md:text-ink'
+                  : 'md:border-transparent md:hover:bg-paper-sunk'
               )}
               role="tab"
               aria-selected={isActive}
               aria-controls={`tabpanel-${tab.id}`}
+              aria-expanded={isOpen}
               id={`tab-${tab.id}`}
             >
-              <Icon className="w-4 h-4" aria-hidden="true" />
+              <span
+                className={cn(
+                  'flex h-7 w-12 items-center justify-center rounded-full border-[1.5px] transition-[background-color,border-color] duration-[80ms]',
+                  'md:h-auto md:w-auto md:border-0 md:bg-transparent',
+                  isLit ? 'border-outline bg-sticker-pink text-on-sticker' : 'border-transparent'
+                )}
+                aria-hidden="true"
+              >
+                <Icon className="size-[18px] md:size-4" />
+              </span>
               {tab.label}
             </button>
           )
         })}
       </div>
 
-      {/* 탭 내용 */}
-      <div className="flex-1 overflow-y-auto p-4">
-        {/* 슬롯(캐릭터) 탭 */}
-        {activeTab === 'slots' && (
-          <div
-            className="space-y-4"
-            role="tabpanel"
-            id="tabpanel-slots"
-            aria-labelledby="tab-slots"
-            data-tour="slot-panel"
-          >
-            {/* Sprint 33: 캐릭터 선택 섹션 */}
-            <CharacterSection className="pb-4 border-b border-gray-200" />
-
-            {slotFieldGroups.map(({ slot, fields }) => {
-              const slotTransform = slotTransforms[slot.id]
-              const hasTransform = slotTransform && (
-                slotTransform.x !== 0 ||
-                slotTransform.y !== 0 ||
-                slotTransform.scale !== 1 ||
-                slotTransform.rotation !== 0
-              )
-              return (
-                <SlotInputGroup
-                  key={slot.id}
-                  ref={(el) => { slotRefs.current[slot.id] = el }}
-                  slot={slot}
-                  fields={fields}
-                  formData={formData}
-                  imageUrl={images[slot.dataKey] || null}
-                  onFieldChange={updateFormField}
-                  onImageUpload={handleImageUpload(slot.dataKey, slot.id)}
-                  onImageRemove={handleImageRemove(slot.dataKey)}
-                  onResetTransform={() => resetSlotTransform(slot.id)}
-                  hasTransform={hasTransform}
-                  isExpanded={expandedSlots.has(slot.id)}
-                  onToggle={() => toggleSlotExpand(slot.id)}
-                  isSelected={selectedSlotId === slot.id}
-                  slotTransform={slotTransforms[slot.id]}
-                  onFlipX={() => toggleFlipX(slot.id)}
-                  onFlipY={() => toggleFlipY(slot.id)}
-                  onOpacityChange={(opacity) => setImageOpacity(slot.id, opacity)}
-                  onFiltersChange={(filters) => setImageFilters(slot.id, filters)}
-                />
-              )
-            })}
-          </div>
+      {/* 탭 내용 — 모바일은 열렸을 때만(화면 절반까지), 데스크톱은 늘 */}
+      <div
+        className={cn(
+          'min-h-0 flex-col md:flex md:flex-1',
+          // 캔버스 줄(머리 56 · 알약 줄 57 · 도구 줄 64 · 1000px 틀의 최소 25% 250 + 여백 32 ≈ 490)을 남기고 화면 절반까지
+          isOpen ? 'flex max-h-[min(50dvh,calc(100dvh-490px))] md:max-h-none' : 'hidden'
         )}
-
-        {/* 일반 텍스트 탭 */}
-        {activeTab === 'general' && (
-          <div
-            className="space-y-4"
-            role="tabpanel"
-            id="tabpanel-general"
-            aria-labelledby="tab-general"
-            data-tour="text-panel"
+      >
+        <div className="flex h-12 shrink-0 items-center justify-between pl-4 pr-1 md:hidden">
+          <p className="text-[15px] font-bold text-ink">{activeLabel}</p>
+          <button
+            type="button"
+            onClick={() => onOpenChange?.(false)}
+            className="flex size-11 items-center justify-center rounded-full text-ink-soft hover:bg-paper-sunk hover:text-ink"
+            aria-label="고치기 패널 닫기"
           >
-            {/* Sprint 36: 텍스트 스타일 패널 */}
-            {selectedTextId && (() => {
-              const selectedTextField = layers.texts.find((t) => t.id === selectedTextId)
-              if (selectedTextField) {
-                return (
-                  <>
-                    <TextStylePanel
-                      textField={selectedTextField}
-                      onUpdateStyle={(style) => updateTextStyle(selectedTextId, style)}
-                      onUpdateEffects={(effects) => updateTextEffects(selectedTextId, effects)}
-                      currentText={formData[selectedTextField.dataKey] || ''}
-                    />
-                    <TextEffectsPanel
-                      textField={selectedTextField}
-                      onUpdateEffects={(effects) => updateTextEffects(selectedTextId, effects)}
-                      onClearEffects={() => clearTextEffects(selectedTextId)}
-                    />
-                  </>
+            <X className="size-5" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 md:pt-4">
+          {/* 슬롯(캐릭터) 탭 */}
+          {activeTab === 'slots' && (
+            <div
+              className="space-y-3"
+              role="tabpanel"
+              id="tabpanel-slots"
+              aria-labelledby="tab-slots"
+              data-tour="slot-panel"
+            >
+              {/* Sprint 33: 캐릭터 선택 섹션 */}
+              <CharacterSection className="pb-1" slots={characterSlots} onPick={pickCharacter} />
+
+              {slotFieldGroups.map(({ slot, fields }, index) => {
+                const slotTransform = slotTransforms[slot.id]
+                const hasTransform = slotTransform && (
+                  slotTransform.x !== 0 ||
+                  slotTransform.y !== 0 ||
+                  slotTransform.scale !== 1 ||
+                  slotTransform.rotation !== 0
                 )
-              }
-              return null
-            })()}
-
-            {generalFields.length > 0 ? (
-              generalFields.map((field) => (
-                <TextInputField
-                  key={field.key}
-                  field={field}
-                  value={formData[field.key] || ''}
-                  onChange={(value) => updateFormField(field.key, value)}
-                />
-              ))
-            ) : (
-              <p className="text-center text-gray-400 text-sm py-8">
-                일반 텍스트 필드가 없습니다
-              </p>
-            )}
-          </div>
-        )}
-
-        {/* Sprint 31: 스티커 탭 */}
-        {activeTab === 'stickers' && (
-          <div
-            role="tabpanel"
-            id="tabpanel-stickers"
-            aria-labelledby="tab-stickers"
-          >
-            <StickerPanel
-              onAddSticker={(sticker) => void handleAddSticker(sticker)}
-              stickers={templateConfig.layers.stickers || []}
-              selectedStickerId={selectedStickerId}
-              onSelectSticker={selectSticker}
-              onRemoveSticker={removeSticker}
-            />
-          </div>
-        )}
-
-        {/* 색상 탭 */}
-        {activeTab === 'colors' && (
-          <div
-            className="space-y-4"
-            role="tabpanel"
-            id="tabpanel-colors"
-            aria-labelledby="tab-colors"
-            data-tour="color-panel"
-          >
-            <p className="text-xs text-gray-500">
-              테마 색상을 변경하면 템플릿 전체에 반영됩니다
-            </p>
-            {colorConfigs.map((config) => (
-              <ColorPickerField
-                key={config.key}
-                config={config}
-                value={colors[config.key] || config.defaultValue}
-                onChange={(value) => updateColor(config.key, value)}
-              />
-            ))}
-
-            {/* Sprint 33: 캐릭터 컬러 섹션 */}
-            <div className="pt-4 border-t border-gray-200">
-              <CharacterSection />
+                return (
+                  <SlotInputGroup
+                    key={slot.id}
+                    ref={(el) => { slotRefs.current[slot.id] = el }}
+                    slot={slot}
+                    zone={index === 0 ? 'A' : 'B'}
+                    fields={fields}
+                    formData={formData}
+                    imageUrl={images[slot.dataKey] || null}
+                    onFieldChange={updateFormField}
+                    onImageUpload={handleImageUpload(slot.dataKey, slot.id)}
+                    onImageRemove={handleImageRemove(slot.dataKey)}
+                    onResetTransform={() => resetSlotTransform(slot.id)}
+                    hasTransform={hasTransform}
+                    isExpanded={expandedSlots.has(slot.id)}
+                    onToggle={() => toggleSlotExpand(slot.id)}
+                    isSelected={selectedSlotId === slot.id}
+                    slotTransform={slotTransform}
+                    onFlipX={() => toggleFlipX(slot.id)}
+                    onFlipY={() => toggleFlipY(slot.id)}
+                    onOpacityChange={(opacity) => setImageOpacity(slot.id, opacity)}
+                    onFiltersChange={(filters) => setImageFilters(slot.id, filters)}
+                  />
+                )
+              })}
             </div>
-          </div>
-        )}
+          )}
+
+          {/* 일반 텍스트 탭 */}
+          {activeTab === 'general' && (
+            <div
+              className="space-y-4"
+              role="tabpanel"
+              id="tabpanel-general"
+              aria-labelledby="tab-general"
+              data-tour="text-panel"
+            >
+              {/* Sprint 36: 텍스트 스타일 패널 */}
+              {selectedTextId && (() => {
+                const selectedTextField = layers.texts.find((t) => t.id === selectedTextId)
+                if (selectedTextField) {
+                  return (
+                    <>
+                      <TextStylePanel
+                        textField={selectedTextField}
+                        onUpdateStyle={(style) => updateTextStyle(selectedTextId, style)}
+                        onUpdateEffects={(effects) => updateTextEffects(selectedTextId, effects)}
+                        currentText={formData[selectedTextField.dataKey] || ''}
+                        colors={colors}
+                      />
+                      <TextEffectsPanel
+                        textField={selectedTextField}
+                        onUpdateEffects={(effects) => updateTextEffects(selectedTextId, effects)}
+                        onClearEffects={() => clearTextEffects(selectedTextId)}
+                      />
+                    </>
+                  )
+                }
+                return null
+              })()}
+
+              {generalFields.length > 0 ? (
+                generalFields.map((field) => (
+                  <TextInputField
+                    key={field.key}
+                    field={field}
+                    value={formData[field.key] || ''}
+                    onChange={(value) => updateFormField(field.key, value)}
+                  />
+                ))
+              ) : (
+                <p className="py-8 text-center text-[14px] text-ink-soft">
+                  글 칸이 없어요
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Sprint 31: 스티커 탭 */}
+          {activeTab === 'stickers' && (
+            <div
+              role="tabpanel"
+              id="tabpanel-stickers"
+              aria-labelledby="tab-stickers"
+            >
+              <StickerPanel
+                onAddSticker={(sticker) => void handleAddSticker(sticker)}
+                stickers={templateConfig.layers.stickers || []}
+                selectedStickerId={selectedStickerId}
+                onSelectSticker={selectSticker}
+                onRemoveSticker={removeSticker}
+              />
+            </div>
+          )}
+
+          {/* 색상 탭 */}
+          {activeTab === 'colors' && (
+            <div
+              className="space-y-3"
+              role="tabpanel"
+              id="tabpanel-colors"
+              aria-labelledby="tab-colors"
+              data-tour="color-panel"
+            >
+              {colorConfigs.map((config) => (
+                <ColorPickerField
+                  key={config.key}
+                  config={config}
+                  value={colors[config.key] || config.defaultValue}
+                  onChange={(value) => updateColor(config.key, value)}
+                />
+              ))}
+
+              {/* Sprint 33: 캐릭터 컬러 섹션 */}
+              <div className="border-t border-line pt-4">
+                <CharacterSection slots={characterSlots} onPick={pickCharacter} />
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </aside>
-    </>
   )
 }

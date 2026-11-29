@@ -5,33 +5,28 @@ import { useShallow } from 'zustand/react/shallow'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import {
-  ArrowLeft,
-  Download,
   Undo2,
   Redo2,
   ZoomIn,
   ZoomOut,
   RotateCcw,
   Maximize,
-  Save,
-  Loader2,
-  PanelRight,
-  Keyboard,
-  Image as ImageIcon,
-  Users,
 } from 'lucide-react'
-import { Button, Modal, useToast } from '@/components/ui'
+import { Button, PairDots, useToast } from '@/components/ui'
 import { cn } from '@/lib/utils/cn'
 import { useCanvasEditorStore } from '@/stores/canvasEditorStore'
 import EditorSidebar, { type EditorAssetContext } from './EditorSidebar'
 import KeyboardShortcutsModal from './KeyboardShortcutsModal'
+import { EditorTopBar, iconButton } from './EditorTopBar'
+import { ExportModal, type ExportFormat } from './ExportModal'
+import { exportPolicy, remainingExports, drawWatermark } from './exportPolicy'
+import { UpgradeModal } from '@/components/premium/UpgradeModal'
+import { useSubscriptionStore } from '@/stores/subscriptionStore'
 import { CollabOverlay } from './CollabOverlay'
-import { OnboardingTour, useOnboarding, DEFAULT_TOUR_STEPS } from './OnboardingTour'
 import { ContextMenu, useContextMenu, createContextMenuItems } from './ContextMenu'
 // 협업 확장 컴포넌트
 import {
   ParticipantAvatars,
-  ConnectionIndicator,
   ConnectionBanner,
   InviteShareModal,
   ZoneSelector,
@@ -41,8 +36,13 @@ import { createClient, IS_DEMO_MODE } from '@/lib/supabase/client'
 import { CollabProvider, useCollabOptional } from '@/lib/collab'
 import type { CollabUser } from '@/lib/collab/types'
 import { useUser } from '@/hooks/useUser'
+import { useGuestIdentity } from '@/lib/auth/guest'
+import { ensureSession } from '@/lib/auth/session'
 import { useReducedMotion, useAnnounce } from '@/hooks/useAccessibility'
+import type Konva from 'konva'
 import type { TemplateConfig, TemplateRendererRef } from '@/types/template'
+import { DEFAULT_SLOT_TRANSFORM } from '@/types/template'
+import { getSlotPanRange, nudgeSlotPosition } from '@/hooks/useKonvaImage'
 import type { Json } from '@/types/database.types'
 import {
   safeGetAutoSaveData,
@@ -70,7 +70,6 @@ import {
 } from '@/lib/utils/customTemplateStorage'
 import {
   IMAGE_COMPRESSION_CONFIG,
-  formatFileSize,
   isSupportedImageType,
   processImageFile,
 } from '@/lib/utils/imageCompressor'
@@ -78,9 +77,11 @@ import {
   deleteEditorImage,
   uploadEditorImage,
 } from '@/lib/supabase/storage'
-
-// 내보내기 포맷 타입
-type ExportFormat = 'png' | 'jpg' | 'webp'
+import {
+  localDraftKey,
+  workSourceTemplateId,
+  workTemplateRef,
+} from '@/lib/works'
 
 interface ExportOption {
   format: ExportFormat
@@ -98,8 +99,8 @@ const exportFormats: ExportOption[] = [
 const TemplateRenderer = dynamic(() => import('./TemplateRenderer'), {
   ssr: false,
   loading: () => (
-    <div className="flex items-center justify-center h-full">
-      <Loader2 className="w-8 h-8 animate-spin text-gray-400" />
+    <div className="flex h-full items-center justify-center">
+      <PairDots label="캔버스 불러오는 중" />
     </div>
   ),
 })
@@ -157,15 +158,44 @@ export default function CanvasEditor({
   startCollab,
 }: CanvasEditorProps) {
   // 사용자 정보 가져오기
-  const { user, profile } = useUser()
+  const { user, profile, displayName, isLoading: isUserLoading } = useUser()
+  // 브라우저 모드: 로그인이 없으니 탭마다 손님 신원으로 같이 채운다(하이드레이션 동안은 null).
+  const guest = useGuestIdentity()
 
-  // 협업 사용자 정보 생성
-  const collabUser: CollabUser | undefined = user ? {
-    id: user.id,
-    name: profile?.display_name || user.email?.split('@')[0] || '사용자',
-    color: generateUserColor(user.id),
-    avatar: profile?.avatar_url || undefined,
-  } : undefined
+  // 협업 사용자 정보 생성 (익명 계정도 user 라 그대로 탄다)
+  const userId = user?.id
+  const avatarUrl = profile?.avatar_url || undefined
+  const collabUser = useMemo<CollabUser | undefined>(() => {
+    if (userId) {
+      return {
+        id: userId,
+        name: displayName,
+        color: generateUserColor(userId),
+        avatar: avatarUrl,
+      }
+    }
+    return IS_DEMO_MODE && guest ? guest : undefined
+  }, [userId, displayName, avatarUrl, guest])
+
+  // 서버 설정이 있는데 세션이 없으면(틀 카드 · 링크로 바로 들어옴) 둘러보기 계정부터 만든다.
+  const [sessionTried, setSessionTried] = useState(false)
+  useEffect(() => {
+    if (IS_DEMO_MODE || isUserLoading || userId || sessionTried) return
+    void ensureSession().finally(() => setSessionTried(true))
+  }, [isUserLoading, userId, sessionTried])
+
+  // user · 손님이 정해지기 전엔 본체를 그리지 않는다. 그린 뒤에 user 가 생기면 아래 CollabProvider
+  // 트리로 바뀌며 에디터가 재마운트돼 미저장 편집이 날아간다. 서버 렌더도 여기서 멈춰 하이드레이션이 맞는다.
+  if (
+    isUserLoading ||
+    (IS_DEMO_MODE ? !guest : !userId && !sessionTried)
+  ) {
+    return (
+      <div className="flex h-dvh items-center justify-center bg-paper">
+        <PairDots size="lg" />
+      </div>
+    )
+  }
 
   // 로그인 사용자는 세션 생성 전부터 같은 Provider 트리를 유지한다.
   // 협업 시작 시 전체 페이지를 다시 로드해 미저장 편집을 잃는 일을 막는다.
@@ -265,6 +295,12 @@ function CanvasEditorContent({
     updateImage,
     updateFormField,
     replaceAssetUrls,
+    removeSticker,
+    addSticker,
+    toggleFlipX,
+    toggleFlipY,
+    resetSlotTransform,
+    clearTextEffects,
   } = useCanvasEditorStore(
     useShallow((state) => ({
       templateConfig: state.templateConfig,
@@ -302,6 +338,12 @@ function CanvasEditorContent({
       updateImage: state.updateImage,
       updateFormField: state.updateFormField,
       replaceAssetUrls: state.replaceAssetUrls,
+      removeSticker: state.removeSticker,
+      addSticker: state.addSticker,
+      toggleFlipX: state.toggleFlipX,
+      toggleFlipY: state.toggleFlipY,
+      resetSlotTransform: state.resetSlotTransform,
+      clearTextEffects: state.clearTextEffects,
     }))
   )
 
@@ -360,7 +402,7 @@ function CanvasEditorContent({
   const announce = useAnnounce()
 
   // Local state
-  const [title, setTitle] = useState(initialTitle || '새 작업')
+  const [title, setTitle] = useState(initialTitle || '새 작품')
   const [isSaving, setIsSaving] = useState(false)
   const [isStartingCollab, setIsStartingCollab] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
@@ -371,6 +413,14 @@ function CanvasEditorContent({
   const [exportError, setExportError] = useState<string | null>(null)
   const [exportFormat, setExportFormat] = useState<ExportFormat>('png')
   const [exportScale, setExportScale] = useState(2)
+  // 등급 정책: 무료 = 워터마크 · 1배 · 월 횟수 / 프리미엄 = 없음 · 고해상도 · 무제한 (정본 TIER_LIMITS)
+  const tier = useSubscriptionStore((s) => s.subscription.tier)
+  const exportUsage = useSubscriptionStore((s) => s.usage)
+  const incrementExports = useSubscriptionStore((s) => s.incrementExports)
+  const policy = exportPolicy(tier)
+  const effectiveScale = policy.highRes ? exportScale : 1
+  const exportsLeft = remainingExports(tier, exportUsage)
+  const [upgradeReason, setUpgradeReason] = useState<string | null>(null)
   const [lastAutoSave, setLastAutoSave] = useState<Date | null>(null)
   const [loadedDocumentKey, setLoadedDocumentKey] = useState<string | null>(null)
   const [autoSaveWorkId, setAutoSaveWorkId] = useState<string | null>(
@@ -423,7 +473,7 @@ function CanvasEditorContent({
   ])
   const handleAssetError = useCallback(
     (assetError: Error) => {
-      toast.error(assetError.message, { title: '이미지 저장 실패' })
+      toast.error(assetError.message)
     },
     [toast]
   )
@@ -431,7 +481,7 @@ function CanvasEditorContent({
   // 복구 토스트 중복 방지
   const recoveryToastShown = useRef(false)
   const initialTemplateConfigRef = useRef<TemplateConfig | null>(null)
-  const initialTitleRef = useRef(initialTitle || '새 작업')
+  const initialTitleRef = useRef(initialTitle || '새 작품')
   const templateLoadGenerationRef = useRef(0)
   const documentRevisionRef = useRef(0)
   const titleRef = useRef(title)
@@ -444,9 +494,6 @@ function CanvasEditorContent({
   const editorMountedRef = useRef(true)
   const pasteUploadSequenceRef = useRef(0)
   const latestPasteBySlotRef = useRef<Map<string, number>>(new Map())
-
-  // Sprint 33: 온보딩 투어
-  const onboarding = useOnboarding()
 
   // Sprint 33: 컨텍스트 메뉴
   const contextMenu = useContextMenu()
@@ -607,7 +654,7 @@ function CanvasEditorContent({
   const handleEditorExit = useCallback(
     (event: React.MouseEvent<HTMLAnchorElement>) => {
       if (!isDirty && !isSaving) return
-      if (window.confirm('저장하지 않은 변경사항이 있습니다. 편집기를 나갈까요?')) {
+      if (window.confirm('저장하지 않은 내용이 있어요. 나갈까요?')) {
         return
       }
       event.preventDefault()
@@ -645,6 +692,39 @@ function CanvasEditorContent({
       setIsSidebarOpen(true)
     }
   }, [selectSticker])
+
+  // 오른쪽 누름: 누른 자리의 그림 칸 · 글 · 스티커를 Konva 에서 찾아 고르고 그 메뉴를 연다(빈 곳이면 캔버스 메뉴).
+  // 렌더러가 각 묶음에 `slot:` `text:` `sticker:` id 를 붙여 둔다.
+  const handleCanvasContextMenu = useCallback(
+    (e: React.MouseEvent) => {
+      const stage = rendererRef.current?.getStage() as Konva.Stage | null | undefined
+      let node: Konva.Node | null = null
+      if (stage && stage.container().contains(e.target as Node)) {
+        stage.setPointersPositions(e.nativeEvent)
+        const pos = stage.getPointerPosition()
+        node = pos ? stage.getIntersection(pos) : null
+      }
+      while (node && !/^(slot|text|sticker):/.test(node.id())) node = node.getParent()
+
+      if (!node) {
+        contextMenu.open(e, 'canvas', null)
+        return
+      }
+      const [type, ...rest] = node.id().split(':')
+      const id = rest.join(':')
+      if (type === 'slot') {
+        selectSlot(id)
+        updateCollabSelection?.(id, null)
+      } else if (type === 'text') {
+        selectText(id)
+        updateCollabSelection?.(null, id)
+      } else {
+        selectSticker(id)
+      }
+      contextMenu.open(e, type as 'slot' | 'text' | 'sticker', id)
+    },
+    [contextMenu, selectSlot, selectText, selectSticker, updateCollabSelection]
+  )
 
   // 협업: 마우스 커서 위치 업데이트 (throttled)
   const lastCursorUpdate = useRef<number>(0)
@@ -773,7 +853,7 @@ function CanvasEditorContent({
       if (isCustomTemplateId(requestedTemplateId)) {
         const customTemplate = getCustomTemplateById(requestedTemplateId)
         if (!customTemplate) {
-          throw new Error('커스텀 템플릿을 찾을 수 없습니다')
+          throw new Error('틀을 찾지 못했어요')
         }
         return {
           config: convertToTemplateConfig(customTemplate),
@@ -792,8 +872,8 @@ function CanvasEditorContent({
           .eq('id', requestedTemplateId)
           .maybeSingle()
 
-        if (templateError) throw new Error(templateError.message)
-        if (!data) throw new Error('템플릿을 찾을 수 없습니다')
+        if (templateError) throw new Error('틀을 불러오지 못했어요. 다시 시도해 주세요')
+        if (!data) throw new Error('틀을 찾지 못했어요')
 
         return {
           config: convertDatabaseTemplateToConfig(data),
@@ -807,12 +887,15 @@ function CanvasEditorContent({
         { signal: controller.signal }
       )
       if (!response.ok) {
-        throw new Error('템플릿을 찾을 수 없습니다')
+        throw new Error('틀을 찾지 못했어요')
       }
 
+      // 내장 틀의 id 는 파일 이름이다(catalog 키 · 주소 · 저장본 templateId 가 모두 이 값).
+      // JSON 안의 id(예: couple-magazine-v1)가 달라도 파일 이름으로 맞춘다.
+      const bundled = (await response.json()) as TemplateConfig
       return {
-        config: (await response.json()) as TemplateConfig,
-        title: '새 작업',
+        config: { ...bundled, id: requestedTemplateId },
+        title: '새 작품',
       }
     }
 
@@ -823,7 +906,7 @@ function CanvasEditorContent({
       try {
         if (workId) {
           if (!UUID_RE.test(workId)) {
-            throw new Error('작업 주소가 올바르지 않습니다')
+            throw new Error('작품 주소가 올바르지 않아요')
           }
 
           const supabase = createClient()
@@ -831,18 +914,18 @@ function CanvasEditorContent({
             data: { user },
             error: authError,
           } = await supabase.auth.getUser()
-          if (authError) throw new Error(authError.message)
-          if (!user) throw new Error('저장된 작업을 열려면 로그인이 필요합니다')
+          if (authError) throw new Error('작품을 불러오지 못했어요. 다시 시도해 주세요')
+          if (!user) throw new Error('로그인하면 열 수 있어요')
 
           const { data: work, error: workError } = await supabase
             .from('works')
-            .select('id, template_id, title, editor_data')
+            .select('id, template_id, builtin_template, title, editor_data')
             .eq('id', workId)
             .eq('user_id', user.id)
             .maybeSingle()
 
-          if (workError) throw new Error(workError.message)
-          if (!work) throw new Error('작업을 찾을 수 없거나 열 권한이 없습니다')
+          if (workError) throw new Error('작품을 불러오지 못했어요. 다시 시도해 주세요')
+          if (!work) throw new Error('작품을 찾지 못했어요')
           if (
             controller.signal.aborted ||
             generation !== templateLoadGenerationRef.current
@@ -850,19 +933,36 @@ function CanvasEditorContent({
             return
           }
 
-          const source = await fetchTemplateConfig(work.template_id)
+          // 내장 틀 작품은 builtin_template, DB 틀 작품은 template_id 로 틀을 찾는다.
+          const sourceTemplateId = workSourceTemplateId(work)
+          if (!sourceTemplateId) throw new Error('이 작품의 틀을 찾을 수 없어요')
+          const source = await fetchTemplateConfig(sourceTemplateId)
           commitDocument(source.config, work.title, work.editor_data, work.id)
           return
         }
 
         const source = await fetchTemplateConfig(templateId)
+
+        // 내 서랍의 「이 브라우저」 작품을 열면 저장본을 바로 펼친다(복구 제안 토스트 없이).
+        const localDraft =
+          draftId && !sessionId ? safeGetAutoSaveData(localDraftKey(draftId)) : null
+        if (
+          localDraft?.success &&
+          localDraft.data &&
+          localDraft.data.templateId === source.config.id
+        ) {
+          recoveryToastShown.current = true
+          commitDocument(source.config, localDraft.data.title, localDraft.data)
+          return
+        }
+
         commitDocument(source.config, initialTitle || source.title)
       } catch (err) {
         if (
           !controller.signal.aborted &&
           generation === templateLoadGenerationRef.current
         ) {
-          setError(err instanceof Error ? err.message : '템플릿 로드 실패')
+          setError(err instanceof Error ? err.message : '틀을 불러오지 못했어요')
         }
       } finally {
         if (
@@ -879,6 +979,8 @@ function CanvasEditorContent({
   }, [
     templateId,
     workId,
+    draftId,
+    sessionId,
     initialTitle,
     documentKey,
     loadTemplate,
@@ -915,7 +1017,7 @@ function CanvasEditorContent({
         }
       }
       if (!editorAssetContext) {
-        throw new Error('로그인 이미지 저장소가 아직 준비되지 않았습니다.')
+        throw new Error('그림을 올리지 못했어요. 다시 시도해 주세요')
       }
 
       let applied = false
@@ -925,7 +1027,7 @@ function CanvasEditorContent({
 
           const response = await fetch(source.url)
           if (!response.ok) {
-            throw new Error('임시 이미지를 읽을 수 없습니다.')
+            throw new Error('그림을 올리지 못했어요. 다시 시도해 주세요')
           }
 
           const uploaded = await uploadEditorImage(
@@ -938,7 +1040,7 @@ function CanvasEditorContent({
             if (uploaded.path) await deleteEditorImage(uploaded.path)
             throw (
               uploaded.error ||
-              new Error('에디터 이미지 업로드에 실패했습니다.')
+              new Error('그림을 올리지 못했어요. 다시 시도해 주세요')
             )
           }
 
@@ -951,7 +1053,7 @@ function CanvasEditorContent({
           !editorMountedRef.current ||
           activeState.documentGeneration !== currentState.documentGeneration
         ) {
-          throw new Error('문서가 바뀌어 이미지 저장을 취소했습니다.')
+          throw new Error('작품이 바뀌어 그림 저장을 멈췄어요')
         }
 
         const wasCurrentBeforePromotion =
@@ -982,7 +1084,7 @@ function CanvasEditorContent({
   ) => {
     const currentState = useCanvasEditorStore.getState()
     if (!currentState.templateConfig) {
-      throw new Error('저장할 편집 문서가 없습니다')
+      throw new Error('저장할 작품이 없어요')
     }
 
     const initialRevision = documentRevisionRef.current
@@ -1020,7 +1122,7 @@ function CanvasEditorContent({
             sticker.imageUrl.startsWith('data:')
         )
       if (hasTransientAsset) {
-        throw new Error('협업 전에 이미지를 영구 저장할 수 없습니다.')
+        throw new Error('그림을 저장하지 못했어요. 다시 시도해 주세요')
       }
     }
 
@@ -1087,11 +1189,11 @@ function CanvasEditorContent({
       // 24시간 이내의 데이터만 복구 제안
       if (timeDiff < 24 * 60 * 60 * 1000) {
         const timeAgo = formatTimeAgo(savedTime)
-        toast.info(`${timeAgo}에 저장된 작업이 있습니다`, {
-          title: '이전 작업 발견',
+        toast.info(`${timeAgo} 저장본이 있어요`, {
+          title: '이전 작업',
           duration: 0, // 수동으로 닫을 때까지 유지
           action: {
-            label: '복구하기',
+            label: '불러오기',
             onClick: () => {
               handleRecoverData()
             },
@@ -1129,15 +1231,13 @@ function CanvasEditorContent({
             setLastAutoSave(new Date(draft.timestamp))
           } else {
             toast.warning(getStorageErrorMessage(result.error), {
-              title: '자동 저장 실패',
+              title: '자동 저장하지 못했어요',
             })
           }
         } catch (err) {
           if (generation !== autoSaveGenerationRef.current) return
           console.error('[CanvasEditor] Auto-save serialization failed:', err)
-          toast.warning('임시 이미지를 저장하지 못했습니다. 저장 버튼을 다시 눌러주세요.', {
-            title: '자동 저장 실패',
-          })
+          toast.warning('자동 저장하지 못했어요. 저장을 다시 눌러 주세요')
         }
       })()
     }, 30000)
@@ -1168,22 +1268,22 @@ function CanvasEditorContent({
 
     if (!result.success) {
       const message = getStorageErrorMessage(result.error)
-      toast.error(message, { title: '복구 실패' })
+      toast.error(message, { title: '불러오지 못했어요' })
       return
     }
 
     const savedData = result.data
     if (!savedData) {
-      toast.warning('복구할 데이터가 없습니다')
+      toast.warning('불러올 저장본이 없어요')
       return
     }
 
     try {
       const currentConfig = useCanvasEditorStore.getState().templateConfig
-      if (!currentConfig) throw new Error('템플릿이 준비되지 않았습니다')
+      if (!currentConfig) throw new Error('틀이 아직 준비되지 않았어요')
 
       if (savedData.templateId !== currentConfig.id) {
-        throw new Error('다른 템플릿의 복구 데이터입니다')
+        throw new Error('다른 틀의 저장본이에요')
       }
 
       setTitle(savedData.title || initialTitleRef.current)
@@ -1196,10 +1296,10 @@ function CanvasEditorContent({
         slotTransforms: savedData.slotTransforms,
       })
       setLastAutoSave(new Date(savedData.timestamp))
-      toast.success('이전 작업이 복구되었습니다')
+      toast.success('이전 작업을 불러왔어요')
     } catch (e) {
       console.error('Recovery failed:', e)
-      toast.error('복구 중 오류가 발생했습니다')
+      toast.error('불러오지 못했어요. 다시 시도해 주세요')
     }
   }, [autoSaveKey, toast, restoreEditorData])
 
@@ -1214,8 +1314,10 @@ function CanvasEditorContent({
 
     const container = containerRef.current
 
+    // 데스크톱은 오른쪽 세로 확대 알약과 겹치지 않게 양옆 88px(안쪽 여백 md:px-[88px])을 비운다
+    const pillGutter = window.matchMedia?.('(min-width: 768px)').matches ? 176 - 64 : 0
     return calculateFitZoomUtil(
-      container.clientWidth,
+      container.clientWidth - pillGutter,
       container.clientHeight,
       templateConfig.canvas.width,
       templateConfig.canvas.height,
@@ -1289,13 +1391,14 @@ function CanvasEditorContent({
     try {
       const { draft, revision, snapshotTitle } = await createDurableSnapshot()
       fallbackDraft = draft
-      const isServerTemplate = UUID_RE.test(draft.templateId)
+      // DB 틀 → template_id, 내장 틀 → builtin_template, 그 밖(커스텀)은 서버에 둘 수 없다.
+      const templateRef = workTemplateRef(draft.templateId)
 
       const persistLocalDraft = () => {
         const result = safeSetAutoSaveData(autoSaveKey, draft)
         if (!result.success) {
           toast.error(getStorageErrorMessage(result.error), {
-            title: '저장 실패',
+            title: '저장하지 못했어요',
           })
           return false
         }
@@ -1303,15 +1406,15 @@ function CanvasEditorContent({
         setLastAutoSave(new Date(draft.timestamp))
         if (documentRevisionRef.current === revision) {
           markSaved()
-          toast.success('브라우저에 저장되었습니다')
+          toast.success('이 브라우저에 저장했어요')
         } else {
-          toast.info('저장 중 새 변경사항이 생겼습니다. 한 번 더 저장해주세요.')
+          toast.info('저장하는 사이 바뀐 내용이 있어요. 한 번 더 저장해 주세요')
         }
         return true
       }
 
-      // 샘플/커스텀 템플릿은 서버 FK가 없으므로 브라우저에 즉시 실제 기록한다.
-      if (IS_DEMO_MODE || !isServerTemplate) {
+      // 커스텀 템플릿은 서버에 틀이 없으므로 브라우저에 즉시 실제 기록한다.
+      if (IS_DEMO_MODE || !templateRef) {
         persistLocalDraft()
         return
       }
@@ -1320,7 +1423,7 @@ function CanvasEditorContent({
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) {
         if (persistLocalDraft()) {
-          toast.warning('로그인하지 않아 브라우저에만 저장했습니다.')
+          toast.warning('로그인하지 않아 이 브라우저에만 저장했어요')
         }
         return
       }
@@ -1348,20 +1451,20 @@ function CanvasEditorContent({
           .eq('user_id', user.id)
           .select('id')
           .maybeSingle()
-        if (error) throw new Error(error.message)
-        if (!data) throw new Error('저장할 작품을 찾을 수 없습니다')
+        if (error) throw new Error('저장하지 못했어요. 다시 시도해 주세요')
+        if (!data) throw new Error('저장할 작품을 찾지 못했어요')
       } else {
         const { data, error } = await supabase
           .from('works')
           .insert({
             user_id: user.id,
-            template_id: draft.templateId,
+            ...templateRef,
             title: snapshotTitle,
             editor_data: editorData,
           })
           .select('id')
           .single()
-        if (error) throw new Error(error.message)
+        if (error) throw new Error('저장하지 못했어요. 다시 시도해 주세요')
         savedWorkIdRef.current = data.id
         setAutoSaveWorkId(data.id)
 
@@ -1381,9 +1484,9 @@ function CanvasEditorContent({
         markSaved()
         // 저장한 revision과 현재 문서가 같을 때만 복구본을 정리한다.
         safeRemoveAutoSaveData(autoSaveKey)
-        toast.success('저장되었습니다')
+        toast.success('저장했어요')
       } else {
-        toast.info('서버 저장 중 새 변경사항이 생겼습니다. 변경사항은 계속 보호됩니다.')
+        toast.info('저장하는 사이 바뀐 내용이 있어요')
       }
     } catch (err) {
       console.error('[CanvasEditor] Save error:', err)
@@ -1392,9 +1495,9 @@ function CanvasEditorContent({
         : null
       if (fallbackResult?.success) {
         setLastAutoSave(new Date(fallbackDraft!.timestamp))
-        toast.error('서버 저장에 실패해 브라우저 복구본으로 보관했습니다.')
+        toast.error('저장하지 못해 이 브라우저에 임시로 남겼어요')
       } else {
-        toast.error('저장에 실패했어요. 변경사항은 편집기에 그대로 남아 있습니다.')
+        toast.error('저장하지 못했어요. 다시 시도해 주세요')
       }
     } finally {
       saveInFlightRef.current = false
@@ -1404,11 +1507,11 @@ function CanvasEditorContent({
 
   const handleStartCollaboration = useCallback(async () => {
     if (!collabUser) {
-      toast.warning('협업을 시작하려면 먼저 로그인해주세요.')
+      toast.warning('같이 채우려면 먼저 로그인해 주세요')
       return
     }
     if (loadedDocumentKey !== documentKey || !templateConfig) {
-      toast.warning('편집 문서를 불러온 뒤 다시 시도해주세요.')
+      toast.warning('틀을 다 불러온 뒤 다시 눌러 주세요')
       return
     }
     if (isStartingCollab) return
@@ -1417,7 +1520,8 @@ function CanvasEditorContent({
     try {
       // blob/data URL은 다른 브라우저에서 해석할 수 없고 Realtime payload도
       // 불필요하게 키운다. 세션을 만들기 전에 모든 사용자 asset을 영속화한다.
-      await createDurableSnapshot({ requireRemoteAssets: true })
+      // 브라우저 모드는 같은 브라우저 탭끼리라 그대로 읽힌다(올릴 저장소도 없다).
+      await createDurableSnapshot({ requireRemoteAssets: !IS_DEMO_MODE })
       const createdSession = await createSession(collabUser)
       const params = new URLSearchParams(window.location.search)
       params.set('session', createdSession.id)
@@ -1429,9 +1533,11 @@ function CanvasEditorContent({
       collabConnectionStartedRef.current = null
       setActiveSessionId(createdSession.id)
       setIsStartingCollab(false)
+      // 시작하자마자 초대 코드 · 링크를 보인다.
+      setShowInviteModal(true)
     } catch (err) {
       console.error('[CanvasEditor] Collaboration session creation failed:', err)
-      toast.error('협업 세션을 만들지 못했습니다. 잠시 후 다시 시도해주세요.')
+      toast.error('같이 채우기를 시작하지 못했어요. 다시 시도해 주세요')
       setIsStartingCollab(false)
     }
   }, [
@@ -1466,23 +1572,32 @@ function CanvasEditorContent({
   ])
 
   // 선택된 슬롯 이동 (화살표 키)
-  const moveSelectedSlot = useCallback((dx: number, dy: number) => {
+  // 화살표 키: 끌기와 같은 규칙(칸 좌표 px 를 1:1 로, 빈 곳이 안 드러나는 범위 안에서)
+  const moveSelectedSlot = useCallback(async (dx: number, dy: number) => {
     if (!selectedSlotId || !templateConfig) return
 
     const slot = templateConfig.layers.slots.find(s => s.id === selectedSlotId)
-    if (!slot) return
+    const src = slot && images[slot.dataKey]
+    if (!slot || !src) return
 
-    const currentTransform = slotTransforms[selectedSlotId] || { x: 0, y: 0, scale: 1, rotation: 0 }
-
-    // 픽셀을 정규화된 좌표로 변환 (-1 ~ 1 범위)
-    const normalizedDx = dx / (slot.transform.width / 2)
-    const normalizedDy = dy / (slot.transform.height / 2)
-
-    updateSlotTransform(selectedSlotId, {
-      x: Math.max(-1, Math.min(1, currentTransform.x + normalizedDx)),
-      y: Math.max(-1, Math.min(1, currentTransform.y + normalizedDy)),
+    // 화면에 이미 그려진 그림이라 캐시에서 바로 온다
+    const img = await loadImage(src, { timeout: 5000 }).catch(() => null)
+    if (!img) return
+    // 기다리는 동안 다른 키가 먼저 반영됐을 수 있으니 지금 값을 다시 읽는다
+    const current = useCanvasEditorStore.getState().slotTransforms[slot.id] || DEFAULT_SLOT_TRANSFORM
+    const range = getSlotPanRange(
+      img.naturalWidth || img.width,
+      img.naturalHeight || img.height,
+      slot.transform.width,
+      slot.transform.height,
+      slot.imageFit ?? 'cover',
+      current.scale
+    )
+    updateSlotTransform(slot.id, {
+      x: nudgeSlotPosition(current.x, dx, range.x, current.flipX),
+      y: nudgeSlotPosition(current.y, dy, range.y, current.flipY),
     })
-  }, [selectedSlotId, templateConfig, slotTransforms, updateSlotTransform])
+  }, [selectedSlotId, templateConfig, images, updateSlotTransform])
 
   // 키보드 단축키 (확장)
   useEffect(() => {
@@ -1534,27 +1649,21 @@ function CanvasEditorContent({
       }
 
       // Ctrl/Cmd + Z: Undo
-      if (isCtrlOrCmd && e.key === 'z' && !e.shiftKey) {
+      if (isCtrlOrCmd && e.key.toLowerCase() === 'z' && !e.shiftKey) {
         e.preventDefault()
-        if (canUndoNow) {
-          undo()
-          toast.info('실행 취소')
-        }
+        if (canUndoNow) undo()
         return
       }
 
       // Ctrl/Cmd + Shift + Z 또는 Ctrl/Cmd + Y: Redo
-      if ((isCtrlOrCmd && e.key === 'z' && e.shiftKey) || (isCtrlOrCmd && e.key === 'y')) {
+      if (isCtrlOrCmd && ((e.key.toLowerCase() === 'z' && e.shiftKey) || e.key.toLowerCase() === 'y')) {
         e.preventDefault()
-        if (canRedoNow) {
-          redo()
-          toast.info('다시 실행')
-        }
+        if (canRedoNow) redo()
         return
       }
 
       // Ctrl/Cmd + E: 내보내기 모달
-      if (isCtrlOrCmd && e.key === 'e') {
+      if (isCtrlOrCmd && e.key.toLowerCase() === 'e') {
         e.preventDefault()
         setShowExportModal(true)
         return
@@ -1594,23 +1703,27 @@ function CanvasEditorContent({
           e.preventDefault()
           const step = e.shiftKey ? 10 : 1 // Shift: 10px, 일반: 1px
           switch (e.key) {
-            case 'ArrowUp': moveSelectedSlot(0, -step); break
-            case 'ArrowDown': moveSelectedSlot(0, step); break
-            case 'ArrowLeft': moveSelectedSlot(-step, 0); break
-            case 'ArrowRight': moveSelectedSlot(step, 0); break
+            case 'ArrowUp': void moveSelectedSlot(0, -step); break
+            case 'ArrowDown': void moveSelectedSlot(0, step); break
+            case 'ArrowLeft': void moveSelectedSlot(-step, 0); break
+            case 'ArrowRight': void moveSelectedSlot(step, 0); break
           }
         }
         return
       }
 
-      // Delete/Backspace: 선택된 이미지 삭제
+      // Delete/Backspace: 고른 스티커 · 그림 지우기
       if (e.key === 'Delete' || e.key === 'Backspace') {
-        if (selectedSlotId && templateConfig) {
+        if (selectedStickerId) {
+          e.preventDefault()
+          removeSticker(selectedStickerId)
+          toast.info('스티커를 지웠어요')
+        } else if (selectedSlotId && templateConfig) {
           const slot = templateConfig.layers.slots.find(s => s.id === selectedSlotId)
           if (slot && images[slot.dataKey]) {
             e.preventDefault()
             removeImage(slot.dataKey)
-            toast.info('이미지가 삭제되었습니다')
+            toast.info('그림을 지웠어요')
           }
         }
         return
@@ -1621,14 +1734,99 @@ function CanvasEditorContent({
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [
     undo, redo, canUndoNow, canRedoNow, handleSave, handleFitToScreen,
-    zoom, setZoom, selectSlot, selectText, selectedSlotId, templateConfig,
-    images, removeImage, moveSelectedSlot, showShortcutsModal, showExportModal,
+    zoom, setZoom, selectSlot, selectText, selectedSlotId, selectedStickerId,
+    templateConfig, images, removeImage, removeSticker, moveSelectedSlot,
+    showShortcutsModal, showExportModal,
     showInviteModal, toast
   ])
 
+  // 그림 한 장을 칸에 넣는다(Ctrl+V · 오른쪽 누름 메뉴가 같은 길을 쓴다): 형식 · 크기 검사 → 압축 → (서버면) 올리기
+  const pasteImageIntoSlot = useCallback(
+    async (file: File, slotId: string) => {
+      const targetSlot = templateConfig?.layers.slots.find((s) => s.id === slotId)
+      if (!targetSlot) return
+      if (!isSupportedImageType(file)) {
+        toast.warning('지원하지 않는 그림 형식이에요')
+        return
+      }
+      if (file.size > IMAGE_COMPRESSION_CONFIG.maxSourceFileSize) {
+        toast.warning(
+          `${IMAGE_COMPRESSION_CONFIG.maxSourceFileSize / 1024 / 1024}MB보다 큰 그림은 올릴 수 없어요`
+        )
+        return
+      }
+
+      const dataKey = targetSlot.dataKey
+      const requestId = ++pasteUploadSequenceRef.current
+      const requestGeneration = documentGeneration
+      const requestAssetContext = editorAssetContext
+      latestPasteBySlotRef.current.set(dataKey, requestId)
+      let previewUrl: string | null = null
+
+      try {
+        const processed = await processImageFile(file)
+        previewUrl = processed.url
+        const isLatest = () =>
+          editorMountedRef.current &&
+          useCanvasEditorStore.getState().documentGeneration ===
+            requestGeneration &&
+          latestPasteBySlotRef.current.get(dataKey) === requestId
+
+        if (!isLatest()) {
+          URL.revokeObjectURL(processed.url)
+          return
+        }
+
+        if (requestAssetContext) {
+          const uploaded = await uploadEditorImage(
+            requestAssetContext.userId,
+            requestAssetContext.documentId,
+            slotId,
+            processed.blob
+          )
+
+          if (!isLatest()) {
+            URL.revokeObjectURL(processed.url)
+            previewUrl = null
+            if (uploaded.path) await deleteEditorImage(uploaded.path)
+            return
+          }
+
+          URL.revokeObjectURL(processed.url)
+          previewUrl = null
+          if (uploaded.error || !uploaded.url) {
+            if (uploaded.path) await deleteEditorImage(uploaded.path)
+            throw (
+              uploaded.error ||
+              new Error('그림을 붙여넣지 못했어요. 다시 시도해 주세요')
+            )
+          }
+          updateImage(dataKey, uploaded.url)
+        } else {
+          updateImage(dataKey, processed.url)
+          previewUrl = null
+        }
+
+        latestPasteBySlotRef.current.delete(dataKey)
+        toast.success('그림을 붙여넣었어요')
+      } catch (pasteError) {
+        if (previewUrl) URL.revokeObjectURL(previewUrl)
+        if (latestPasteBySlotRef.current.get(dataKey) === requestId) {
+          latestPasteBySlotRef.current.delete(dataKey)
+          handleAssetError(
+            pasteError instanceof Error
+              ? pasteError
+              : new Error('그림을 붙여넣지 못했어요. 다시 시도해 주세요')
+          )
+        }
+      }
+    },
+    [documentGeneration, editorAssetContext, handleAssetError, templateConfig, toast, updateImage]
+  )
+
   // Sprint 29: 클립보드 붙여넣기 핸들러
   useEffect(() => {
-    const handlePaste = async (e: ClipboardEvent) => {
+    const handlePaste = (e: ClipboardEvent) => {
       const items = e.clipboardData?.items
       if (!items) return
 
@@ -1638,99 +1836,13 @@ function CanvasEditorContent({
         targetSlotId = templateConfig.layers.slots[0].id
         selectSlot(targetSlotId)
       }
-
-      if (!targetSlotId || !templateConfig) return
-
-      // 선택된 슬롯의 dataKey 찾기
-      const targetSlot = templateConfig.layers.slots.find(s => s.id === targetSlotId)
-      if (!targetSlot) return
+      if (!targetSlotId) return
 
       for (const item of items) {
         if (item.type.startsWith('image/')) {
           e.preventDefault()
           const file = item.getAsFile()
-          if (file) {
-            if (!isSupportedImageType(file)) {
-              toast.warning('지원하지 않는 이미지 형식입니다.')
-              break
-            }
-            if (file.size > IMAGE_COMPRESSION_CONFIG.maxSourceFileSize) {
-              toast.warning(
-                `이미지 파일은 ${formatFileSize(
-                  IMAGE_COMPRESSION_CONFIG.maxSourceFileSize
-                )} 이하여야 합니다.`
-              )
-              break
-            }
-
-            const dataKey = targetSlot.dataKey
-            const slotId = targetSlot.id
-            const requestId = ++pasteUploadSequenceRef.current
-            const requestGeneration = documentGeneration
-            const requestAssetContext = editorAssetContext
-            latestPasteBySlotRef.current.set(dataKey, requestId)
-            let previewUrl: string | null = null
-
-            try {
-              const processed = await processImageFile(file)
-              previewUrl = processed.url
-              const isLatest = () =>
-                editorMountedRef.current &&
-                useCanvasEditorStore.getState().documentGeneration ===
-                  requestGeneration &&
-                latestPasteBySlotRef.current.get(dataKey) === requestId
-
-              if (!isLatest()) {
-                URL.revokeObjectURL(processed.url)
-                break
-              }
-
-              if (requestAssetContext) {
-                const uploaded = await uploadEditorImage(
-                  requestAssetContext.userId,
-                  requestAssetContext.documentId,
-                  slotId,
-                  processed.blob
-                )
-
-                if (!isLatest()) {
-                  URL.revokeObjectURL(processed.url)
-                  previewUrl = null
-                  if (uploaded.path) await deleteEditorImage(uploaded.path)
-                  break
-                }
-
-                URL.revokeObjectURL(processed.url)
-                previewUrl = null
-                if (uploaded.error || !uploaded.url) {
-                  if (uploaded.path) await deleteEditorImage(uploaded.path)
-                  throw (
-                    uploaded.error ||
-                    new Error('붙여넣은 이미지를 저장하지 못했습니다.')
-                  )
-                }
-                updateImage(dataKey, uploaded.url)
-              } else {
-                updateImage(dataKey, processed.url)
-                previewUrl = null
-              }
-
-              latestPasteBySlotRef.current.delete(dataKey)
-              toast.success('이미지가 붙여넣기 되었습니다')
-            } catch (pasteError) {
-              if (previewUrl) URL.revokeObjectURL(previewUrl)
-              if (
-                latestPasteBySlotRef.current.get(dataKey) === requestId
-              ) {
-                latestPasteBySlotRef.current.delete(dataKey)
-                handleAssetError(
-                  pasteError instanceof Error
-                    ? pasteError
-                    : new Error('이미지 붙여넣기에 실패했습니다.')
-                )
-              }
-            }
-          }
+          if (file) void pasteImageIntoSlot(file, targetSlotId)
           break
         }
       }
@@ -1738,16 +1850,7 @@ function CanvasEditorContent({
 
     document.addEventListener('paste', handlePaste)
     return () => document.removeEventListener('paste', handlePaste)
-  }, [
-    documentGeneration,
-    editorAssetContext,
-    handleAssetError,
-    selectedSlotId,
-    selectSlot,
-    templateConfig,
-    toast,
-    updateImage,
-  ])
+  }, [pasteImageIntoSlot, selectedSlotId, selectSlot, templateConfig])
 
   // 핀치 줌 핸들러
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
@@ -1808,6 +1911,13 @@ function CanvasEditorContent({
     const renderer = rendererRef.current
     if (!renderer || !templateConfig) return
 
+    // 이번 달 한도에 닿았으면 내보내기 대신 프리미엄 안내
+    if (exportsLeft <= 0) {
+      setShowExportModal(false)
+      setUpgradeReason('이번 달 내보내기를 다 썼어요')
+      return
+    }
+
     setIsExporting(true)
     setExportProgress(0)
     setExportError(null)
@@ -1831,8 +1941,8 @@ function CanvasEditorContent({
       await waitForCanvasPaint()
 
       setExportProgress(50)
-      const dataUrl = await renderer.exportToImage(exportScale)
-      if (!dataUrl) throw new Error('이미지 생성에 실패했습니다')
+      const dataUrl = await renderer.exportToImage(effectiveScale)
+      if (!dataUrl) throw new Error('내보내지 못했어요. 다시 시도해 주세요')
 
       setExportProgress(80)
 
@@ -1840,7 +1950,7 @@ function CanvasEditorContent({
       let finalDataUrl = dataUrl
       const formatOption = exportFormats.find(f => f.format === exportFormat)
 
-      if (exportFormat !== 'png' && formatOption) {
+      if ((exportFormat !== 'png' && formatOption) || policy.watermark) {
         const img = new Image()
         await new Promise<void>((resolve, reject) => {
           img.onload = () => resolve()
@@ -1853,8 +1963,16 @@ function CanvasEditorContent({
         canvas.height = img.height
         const ctx = canvas.getContext('2d')
         if (ctx) {
+          // JPG 는 투명을 못 담아 검게 나온다 → 틀 바탕색(없으면 흰색)을 먼저 깐다
+          if (exportFormat === 'jpg') {
+            ctx.fillStyle = templateConfig.canvas.backgroundColor || '#FFFFFF'
+            ctx.fillRect(0, 0, canvas.width, canvas.height)
+          }
           ctx.drawImage(img, 0, 0)
-          finalDataUrl = canvas.toDataURL(`image/${exportFormat}`, formatOption.quality || 1)
+          if (policy.watermark) drawWatermark(ctx, canvas.width, canvas.height)
+          // MIME 이름은 image/jpeg 다(image/jpg 는 브라우저가 몰라 PNG 로 떨어진다)
+          const mimeType = exportFormat === 'jpg' ? 'image/jpeg' : `image/${exportFormat}`
+          finalDataUrl = canvas.toDataURL(mimeType, formatOption?.quality || 1)
         }
       }
 
@@ -1863,26 +1981,20 @@ function CanvasEditorContent({
       // 다운로드
       const extension = exportFormat
       const link = document.createElement('a')
-      link.download = `${sanitizeFilename(title)}_${new Date().toISOString().slice(0, 10)}${exportScale > 1 ? `@${exportScale}x` : ''}.${extension}`
+      link.download = `${sanitizeFilename(title)}_${new Date().toISOString().slice(0, 10)}${effectiveScale > 1 ? `@${effectiveScale}x` : ''}.${extension}`
       link.href = finalDataUrl
       document.body.appendChild(link)
       link.click()
       document.body.removeChild(link)
+      incrementExports()
 
       setShowExportModal(false)
-      toast.success('이미지가 저장되었습니다', {
-        title: '내보내기 완료',
-      })
+      toast.success('내보냈어요')
       // Sprint 34: 스크린 리더 알림
-      announce('이미지 내보내기가 완료되었습니다')
+      announce('내보냈어요')
     } catch (err) {
       console.error('Export failed:', err)
-      setExportError(
-        err instanceof Error
-          ? err.message
-          : '내보내기 중 오류가 발생했습니다'
-      )
-      toast.error('내보내기에 실패했습니다')
+      setExportError('내보내지 못했어요. 다시 시도해 주세요')
     } finally {
       if (selectionHidden) {
         if (selectionBeforeExport.stickerId) {
@@ -1907,7 +2019,10 @@ function CanvasEditorContent({
     selectSticker,
     title,
     exportFormat,
-    exportScale,
+    effectiveScale,
+    exportsLeft,
+    policy.watermark,
+    incrementExports,
     toast,
     announce,
     sanitizeFilename,
@@ -1922,14 +2037,30 @@ function CanvasEditorContent({
     }
   }, [isExporting])
 
+  // 패널이 열리고 닫히며 캔버스 자리가 줄고 늘면(모바일) 화면에 다시 맞춘다 — 채우는 칸이 패널에 가리지 않게.
+  // 데스크톱은 자리가 창 크기로만 바뀌어 위 창 크기 effect 가 맡는다.
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container || !templateConfig || typeof ResizeObserver === 'undefined') return
+    let frame = 0
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        if (window.innerWidth < 768) setZoom(calculateFitZoom())
+      })
+    })
+    observer.observe(container)
+    return () => {
+      cancelAnimationFrame(frame)
+      observer.disconnect()
+    }
+  }, [templateConfig, calculateFitZoom, setZoom])
+
   // 로딩 상태
   if (isLoading) {
     return (
-      <div className="h-screen flex items-center justify-center bg-gray-100">
-        <div className="text-center">
-          <Loader2 className="w-12 h-12 animate-spin text-primary-400 mx-auto mb-4" />
-          <p className="text-gray-500">템플릿을 불러오는 중...</p>
-        </div>
+      <div className="flex h-dvh items-center justify-center bg-paper">
+        <PairDots size="lg" label="틀 불러오는 중" />
       </div>
     )
   }
@@ -1937,13 +2068,11 @@ function CanvasEditorContent({
   // 에러 상태
   if (error) {
     return (
-      <div className="h-screen flex items-center justify-center bg-gray-100">
-        <div className="text-center">
-          <p className="text-red-500 mb-4">{error}</p>
-          <Link href="/templates">
-            <Button>템플릿 목록으로</Button>
-          </Link>
-        </div>
+      <div className="flex h-dvh flex-col items-center justify-center gap-5 bg-paper px-6 text-center">
+        <p className="text-[15px] text-ink" role="alert">{error}</p>
+        <Button variant="secondary" asChild>
+          <Link href="/templates">틀 목록으로</Link>
+        </Button>
       </div>
     )
   }
@@ -1952,513 +2081,87 @@ function CanvasEditorContent({
     return null
   }
 
-  return (
-    <div className="h-screen flex flex-col bg-gray-100">
-      {/* 상단 툴바 */}
-      <header className="h-14 bg-white border-b border-gray-200 flex items-center justify-between px-2 sm:px-4 shrink-0">
-        {/* 좌측: 뒤로가기 + 제목 */}
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
-          <Link
-            href="/templates"
-            onClick={handleEditorExit}
-            className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors shrink-0"
-            aria-label="템플릿 목록으로 돌아가기"
-          >
-            <ArrowLeft className="w-5 h-5" aria-hidden="true" />
-          </Link>
-
-          <input
-            type="text"
-            value={title}
-            onChange={(e) => handleTitleChange(e.target.value)}
-            aria-label="작업 제목"
-            maxLength={100}
-            className="text-base sm:text-lg font-semibold text-gray-900 bg-transparent border-none focus:outline-none focus:ring-2 focus:ring-primary-300 rounded px-1 sm:px-2 py-1 min-w-0 flex-1"
-          />
-
-          {isDirty ? (
-            <span className="text-xs text-gray-400 hidden sm:inline">
-              {lastAutoSave ? `자동 저장됨 (${formatTimeAgo(lastAutoSave)})` : '변경사항 있음'}
-            </span>
-          ) : lastAutoSave ? (
-            <span className="text-xs text-green-500 hidden sm:inline">저장됨 ✓</span>
-          ) : null}
-        </div>
-
-        {/* 우측: 액션 버튼 */}
-        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-          {/* Undo/Redo with history indicator */}
-          <div className="flex items-center gap-1" role="group" aria-label="실행 취소/다시 실행">
-            <button
-              onClick={undo}
-              disabled={!canUndoNow}
-              className={cn(
-                'p-2 rounded-lg transition-colors relative',
-                canUndoNow
-                  ? 'text-gray-500 hover:bg-gray-100'
-                  : 'text-gray-300 cursor-not-allowed'
-              )}
-              title={`실행 취소 (Ctrl+Z) - ${undoCount}개 취소 가능`}
-              aria-label="실행 취소"
-            >
-              <Undo2 className="w-4 h-4" aria-hidden="true" />
-            </button>
-            {/* 히스토리 카운터 */}
-            <span className="text-xs text-gray-400 min-w-[2.5rem] text-center hidden sm:block" title="실행취소/다시실행 가능 횟수">
-              {undoCount}/{redoCount}
-            </span>
-            <button
-              onClick={redo}
-              disabled={!canRedoNow}
-              className={cn(
-                'p-2 rounded-lg transition-colors',
-                canRedoNow
-                  ? 'text-gray-500 hover:bg-gray-100'
-                  : 'text-gray-300 cursor-not-allowed'
-              )}
-              title={`다시 실행 (Ctrl+Y) - ${redoCount}개 다시 실행 가능`}
-              aria-label="다시 실행"
-            >
-              <Redo2 className="w-4 h-4" aria-hidden="true" />
-            </button>
-          </div>
-
-          {/* 단축키 도움말 */}
-          <button
-            onClick={() => setShowShortcutsModal(true)}
-            className="p-2 text-gray-500 hover:bg-gray-100 rounded-lg hidden sm:block"
-            title="단축키 도움말 (?)"
-            aria-label="단축키 도움말"
-          >
-            <Keyboard className="w-4 h-4" aria-hidden="true" />
-          </button>
-
-          {/* 저장 - 아이콘만 모바일에서 */}
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={handleSave}
-            disabled={!isDirty || isSaving}
-            aria-label={isSaving ? '저장 중' : '작업 저장'}
-            className="px-2 sm:px-3"
-          >
-            {isSaving ? (
-              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <Save className="w-4 h-4" aria-hidden="true" />
-            )}
-            <span className="hidden sm:inline ml-1">
-              {isSaving ? '저장 중...' : '저장'}
-            </span>
-          </Button>
-
-          {/* Sprint 32+: 협업 버튼 */}
-          {activeSessionId ? (
-            // 협업 중: 연결 상태 + 초대 버튼
-            <div className="flex items-center gap-2">
-              <ConnectionIndicator
-                sessionId={activeSessionId}
-                isConnected={collab?.isConnected ?? false}
-                participantCount={(collab?.remoteUsers?.size ?? 0) + 1}
-                size="sm"
-                showLabel
-              />
-              <button
-                onClick={() => setShowInviteModal(true)}
-                className="flex items-center gap-1 px-2 py-1 bg-accent-50 text-accent-700 rounded-lg hover:bg-accent-100 transition-colors"
-                title="초대 공유"
-              >
-                <Users className="w-4 h-4" />
-                <span className="text-xs font-medium hidden sm:inline">
-                  {collab?.isConnected ? `${(collab?.remoteUsers?.size ?? 0) + 1}명` : '대기'}
-                </span>
-              </button>
-            </div>
-          ) : (
-            // 협업 없음: 협업 시작 버튼
-            <button
-              onClick={handleStartCollaboration}
-              disabled={isStartingCollab}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-primary-100 text-primary-700 rounded-lg hover:bg-primary-200 transition-colors"
-              title="협업 시작하기"
-              aria-label="협업 세션 시작"
-            >
-              {isStartingCollab ? (
-                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <Users className="w-4 h-4" aria-hidden="true" />
-              )}
-              <span className="text-xs font-medium hidden sm:inline">
-                {isStartingCollab ? '시작 중...' : '협업'}
-              </span>
-            </button>
-          )}
-
-          {/* 내보내기 */}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setShowExportModal(true)}
-            className="px-2 sm:px-3"
-            data-tour="export-btn"
-          >
-            <Download className="w-4 h-4" />
-            <span className="hidden sm:inline ml-1">내보내기</span>
-          </Button>
-
-          {/* 모바일 사이드바 토글 */}
-          <button
-            onClick={() => setIsSidebarOpen(true)}
-            className="p-2 text-gray-500 hover:bg-gray-100 rounded-lg md:hidden"
-            title="편집 패널 열기"
-            aria-label="편집 패널 열기"
-            aria-expanded={isSidebarOpen}
-            aria-controls="editor-sidebar"
-          >
-            <PanelRight className="w-5 h-5" aria-hidden="true" />
-          </button>
-        </div>
-      </header>
-
-      {/* 메인 영역 */}
-      <div className="flex-1 flex overflow-hidden">
-        {/* 캔버스 영역 - 핀치 줌 지원 */}
-        <main
-          className="flex-1 relative overflow-auto touch-pan-x touch-pan-y"
-          ref={containerRef}
-          onTouchStart={handleTouchStart}
-          onTouchMove={handleTouchMove}
-          onTouchEnd={handleTouchEnd}
-          onMouseMove={handleMouseMove}
-        >
-          {/* 줌 컨트롤 */}
-          <div
-            className="absolute top-4 right-4 flex items-center gap-2 bg-white rounded-lg shadow-sm border border-gray-200 p-1 z-10"
-            role="group"
-            aria-label="캔버스 줌 조절"
-          >
-            <button
-              onClick={handleZoomOut}
-              className="p-1.5 text-gray-500 hover:bg-gray-100 rounded"
-              title="축소"
-              aria-label={`축소 (현재 ${Math.round(zoom * 100)}%)`}
-            >
-              <ZoomOut className="w-4 h-4" aria-hidden="true" />
-            </button>
-            <span className="text-sm text-gray-600 min-w-[3rem] text-center" aria-live="polite">
-              {Math.round(zoom * 100)}%
-            </span>
-            <button
-              onClick={handleZoomIn}
-              className="p-1.5 text-gray-500 hover:bg-gray-100 rounded"
-              title="확대"
-              aria-label={`확대 (현재 ${Math.round(zoom * 100)}%)`}
-            >
-              <ZoomIn className="w-4 h-4" aria-hidden="true" />
-            </button>
-            <button
-              onClick={handleZoomReset}
-              className="p-1.5 text-gray-500 hover:bg-gray-100 rounded"
-              title="100%로 리셋"
-              aria-label="줌 100%로 초기화"
-            >
-              <RotateCcw className="w-4 h-4" aria-hidden="true" />
-            </button>
-            <div className="w-px h-4 bg-gray-200" aria-hidden="true" />
-            <button
-              onClick={handleFitToScreen}
-              className="p-1.5 text-gray-500 hover:bg-gray-100 rounded"
-              title="화면에 맞춤"
-              aria-label="캔버스를 화면에 맞춤"
-            >
-              <Maximize className="w-4 h-4" aria-hidden="true" />
-            </button>
-          </div>
-
-          {/* 캔버스 */}
-          <div
-            className="min-h-full flex items-center justify-center p-4 md:p-8"
-            data-tour="canvas-area"
-
-            onContextMenu={(e) => {
-              // 캔버스 빈 영역 우클릭
-              if (e.target === e.currentTarget) {
-                contextMenu.open(e, 'canvas', null)
-              }
-            }}
-          >
-            {/* 줌된 크기를 레이아웃에 반영하는 래퍼 */}
-            <div
-              style={{
-                width: templateConfig.canvas.width * zoom,
-                height: templateConfig.canvas.height * zoom,
-              }}
-            >
-              <div
-                className="relative bg-white rounded-2xl shadow-lg overflow-hidden"
-                style={{
-                  width: templateConfig.canvas.width,
-                  height: templateConfig.canvas.height,
-                  transform: `scale(${zoom})`,
-                  transformOrigin: 'top left',
-                }}
-              >
-                <TemplateRenderer
-                  ref={rendererRef}
-                  config={templateConfig}
-                  formData={formData}
-                  images={images}
-                  colors={colors}
-                  slotTransforms={slotTransforms}
-                  selectedSlotId={selectedSlotId}
-                  selectedTextId={selectedTextId}
-                  selectedStickerId={selectedStickerId}
-                  onSlotClick={handleSlotClick}
-                  onTextClick={handleTextClick}
-                  onTextDoubleClick={handleTextDoubleClick}
-                  onSlotTransformChange={updateSlotTransform}
-                  onStickerClick={handleStickerClick}
-                  onStickerTransformChange={updateStickerTransform}
-                />
-
-                {/* Sprint 32: 협업 오버레이 */}
-                {collab?.isConnected && (
-                  <CollabOverlay
-                    canvasWidth={templateConfig.canvas.width}
-                    canvasHeight={templateConfig.canvas.height}
-                    slots={templateConfig.layers.slots.map((slot, index) => ({
-                      id: slot.id,
-                      zone: index === 0 ? 'A' : 'B',
-                      transform: slot.transform,
-                    }))}
-                  />
-                )}
-
-                {/* Sprint 30: 인라인 텍스트 편집 오버레이 */}
-                {editingTextId && templateConfig && (() => {
-                  const textField = templateConfig.layers.texts.find((t) => t.id === editingTextId)
-                  if (!textField) return null
-                  const { transform, style } = textField
-                  return (
-                    <div
-                      className="absolute pointer-events-none"
-                      style={{
-                        left: transform.x - transform.width / 2,
-                        top: transform.y - transform.height / 2,
-                        width: transform.width,
-                        height: transform.height,
-                      }}
-                    >
-                      <textarea
-                        ref={inlineInputRef}
-                        value={editingValue}
-                        onChange={(e) => setEditingValue(e.target.value)}
-                        onBlur={handleInlineEditComplete}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && !e.shiftKey) {
-                            e.preventDefault()
-                            handleInlineEditComplete()
-                          }
-                          if (e.key === 'Escape') {
-                            handleInlineEditCancel()
-                          }
-                        }}
-                        className="w-full h-full resize-none border-2 border-blue-500 rounded pointer-events-auto bg-white/90 focus:outline-none focus:ring-2 focus:ring-blue-300"
-                        style={{
-                          fontFamily: style.fontFamily,
-                          fontSize: style.fontSize,
-                          fontWeight: style.fontWeight === 'bold' ? 700 : 400,
-                          fontStyle: style.fontStyle === 'italic' ? 'italic' : 'normal',
-                          textAlign: style.align || 'center',
-                          lineHeight: style.lineHeight || 1.2,
-                          letterSpacing: style.letterSpacing,
-                          padding: 4,
-                        }}
-                        placeholder="텍스트 입력..."
-                      />
-                    </div>
-                  )
-                })()}
-              </div>
-            </div>
-          </div>
-        </main>
-
-        {/* 사이드바 - 데스크톱은 항상 표시, 모바일은 오버레이 토글 */}
-        <EditorSidebar
-          isOpen={isSidebarOpen}
-          onClose={() => setIsSidebarOpen(false)}
-          assetContext={editorAssetContext}
-          onAssetError={handleAssetError}
-        />
-      </div>
-
-      {/* 내보내기 모달 - 확장된 옵션. 공유 Modal 프리미티브(포커스 트랩/Escape/백드롭/스크롤 잠금 내장) */}
-      <Modal
-        isOpen={showExportModal}
-        onClose={closeExportModal}
-        ariaLabel="이미지 내보내기"
-        className="max-w-md rounded-2xl"
-      >
-        <div className="flex items-center gap-3 mb-6">
-          <div className="p-2 bg-primary-100 rounded-xl">
-            <ImageIcon className="w-6 h-6 text-primary-600" aria-hidden="true" />
-          </div>
-          <div>
-            <h3 className="text-lg font-bold text-gray-900">
-              이미지 내보내기
-            </h3>
-            <p className="text-sm text-gray-500">포맷과 해상도를 선택하세요</p>
-          </div>
-        </div>
-
-        {/* 포맷 선택 */}
-        <div className="mb-4">
-          <label className="block text-sm font-medium text-gray-700 mb-2">파일 포맷</label>
-          <div className="grid grid-cols-3 gap-2">
-            {exportFormats.map((format) => (
-              <button
-                key={format.format}
-                onClick={() => setExportFormat(format.format)}
-                disabled={isExporting}
-                className={cn(
-                  'p-3 rounded-xl border-2 text-center transition-all',
-                  exportFormat === format.format
-                    ? 'border-primary-400 bg-primary-50 text-primary-700'
-                    : 'border-gray-200 hover:border-gray-300 text-gray-700'
-                )}
-              >
-                <span className="block text-sm font-medium">{format.format.toUpperCase()}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* 해상도 선택 */}
-        <div className="mb-6">
-          <label className="block text-sm font-medium text-gray-700 mb-2">해상도</label>
-          <div className="space-y-2">
-            {[1, 2, 3].map((scale) => (
-              <button
-                key={scale}
-                onClick={() => setExportScale(scale)}
-                disabled={isExporting}
-                className={cn(
-                  'w-full p-3 rounded-xl border-2 text-left transition-all flex items-center justify-between',
-                  exportScale === scale
-                    ? 'border-primary-400 bg-primary-50'
-                    : 'border-gray-200 hover:border-gray-300'
-                )}
-              >
-                <div>
-                  <span className="font-medium text-gray-900">{scale}x</span>
-                  <span className="text-sm text-gray-500 ml-2">
-                    {templateConfig.canvas.width * scale} × {templateConfig.canvas.height * scale}px
-                  </span>
-                </div>
-                {scale === 2 && (
-                  <span className="px-2 py-0.5 bg-primary-400 text-white text-xs font-medium rounded-full">
-                    추천
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* 진행 표시바 */}
-        {isExporting && (
-          <div className="mb-4">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-sm text-gray-600">내보내는 중...</span>
-              <span className="text-sm font-medium text-gray-900">{exportProgress}%</span>
-            </div>
-            <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-primary-400 rounded-full transition-all duration-300"
-                style={{ width: `${exportProgress}%` }}
-              />
-            </div>
-          </div>
-        )}
-
-        {exportError && (
-          <div className="flex items-center gap-2 text-red-500 mb-4 p-3 bg-red-50 rounded-lg" role="alert">
-            <span className="text-sm">{exportError}</span>
-          </div>
-        )}
-
-        {/* 액션 버튼 */}
-        <div className="flex gap-2">
-          <Button
-            variant="ghost"
-            onClick={closeExportModal}
-            disabled={isExporting}
-            className="flex-1"
-          >
-            취소
-          </Button>
-          <Button
-            onClick={handleExport}
-            disabled={isExporting}
-            className="flex-1"
-          >
-            {isExporting ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                처리 중...
-              </>
-            ) : (
-              <>
-                <Download className="w-4 h-4 mr-2" />
-                내보내기
-              </>
-            )}
-          </Button>
-        </div>
-      </Modal>
-
-      {/* 단축키 도움말 모달 */}
-      <KeyboardShortcutsModal
-        isOpen={showShortcutsModal}
-        onClose={() => setShowShortcutsModal(false)}
-      />
-
-      {/* Sprint 33: 온보딩 투어 */}
-      <OnboardingTour
-        steps={DEFAULT_TOUR_STEPS}
-        isOpen={onboarding.isOpen}
-        onClose={onboarding.closeTour}
-        onComplete={onboarding.completeTour}
-      />
-
-      {/* Sprint 33: 컨텍스트 메뉴 */}
-      <ContextMenu
-        state={contextMenu.state}
-        onClose={contextMenu.close}
-        items={createContextMenuItems({
-          targetType: contextMenu.state.targetType,
-          targetId: contextMenu.state.targetId,
-          onPaste: async () => {
-            try {
-              const items = await navigator.clipboard.read()
-              for (const item of items) {
-                const imageType = item.types.find(t => t.startsWith('image/'))
-                if (imageType) {
-                  const blob = await item.getType(imageType)
-                  const url = URL.createObjectURL(blob)
-                  // 첫 번째 슬롯에 붙여넣기
-                  if (templateConfig?.layers.slots[0]) {
-                    updateImage(templateConfig.layers.slots[0].dataKey, url)
-                    toast.success('이미지가 붙여넣기 되었습니다')
-                  }
-                  break
-                }
-              }
-            } catch {
-              toast.error('붙여넣기에 실패했습니다')
-            }
-          },
+  const zoomPercent = Math.round(zoom * 100)
+  // 변형 핸들은 화면에서 마우스 12px · 터치 22px 로 보이게(캔버스는 CSS 로 확대/축소된다)
+  const handlePx =
+    typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches ? 22 : 12
+  const menuTarget = contextMenu.state.targetId
+  const menuSlot = contextMenu.state.targetType === 'slot'
+    ? templateConfig.layers.slots.find((s) => s.id === menuTarget)
+    : undefined
+  const menuSlotHasImage = Boolean(menuSlot && images[menuSlot.dataKey])
+  const menuText = contextMenu.state.targetType === 'text'
+    ? templateConfig.layers.texts.find((t) => t.id === menuTarget)
+    : undefined
+  const menuSticker = contextMenu.state.targetType === 'sticker'
+    ? templateConfig.layers.stickers?.find((st) => st.id === menuTarget)
+    : undefined
+  // 클립보드의 첫 그림을 칸에 넣는다(Ctrl+V 와 같은 처리 길)
+  const pasteFromClipboard = async (slotId: string | undefined) => {
+    if (!slotId) return
+    try {
+      for (const item of await navigator.clipboard.read()) {
+        const imageType = item.types.find((t) => t.startsWith('image/'))
+        if (!imageType) continue
+        const blob = await item.getType(imageType)
+        await pasteImageIntoSlot(new File([blob], 'paste', { type: imageType }), slotId)
+        return
+      }
+      toast.info('붙여넣을 그림이 없어요')
+    } catch {
+      toast.error('붙여넣지 못했어요. 다시 시도해 주세요')
+    }
+  }
+  const participantCount = (collab?.remoteUsers?.size ?? 0) + 1
+  // 오른쪽 누름 메뉴: 누른 것(그림 칸 · 글 · 스티커 · 빈 곳)마다 항목이 다르다
+  const buildMenuItems = () => {
+    switch (contextMenu.state.targetType) {
+      case 'slot':
+        return createContextMenuItems({
+          targetType: 'slot',
+          targetId: menuTarget,
+          onPaste: () => void pasteFromClipboard(menuSlot?.id),
+          ...(menuSlot && menuSlotHasImage && {
+            onFlipX: () => toggleFlipX(menuSlot.id),
+            onFlipY: () => toggleFlipY(menuSlot.id),
+            onReset: () => resetSlotTransform(menuSlot.id),
+            onDelete: () => removeImage(menuSlot.dataKey),
+          }),
+        })
+      case 'text':
+        return createContextMenuItems({
+          targetType: 'text',
+          targetId: menuTarget,
+          ...(menuText && {
+            onEdit: () => handleTextDoubleClick(menuText.id),
+            onCopy: () => {
+              void navigator.clipboard
+                .writeText(formData[menuText.dataKey] || '')
+                .then(() => toast.success('글을 복사했어요'), () => toast.error('복사하지 못했어요'))
+            },
+          }),
+          ...(menuText?.effects && Object.keys(menuText.effects).length > 0 && {
+            onReset: () => clearTextEffects(menuText.id),
+          }),
+        })
+      case 'sticker':
+        return createContextMenuItems({
+          targetType: 'sticker',
+          targetId: menuTarget,
+          ...(menuSticker && {
+            onCopy: () => addSticker({
+              ...menuSticker,
+              id: `sticker-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`,
+              transform: { ...menuSticker.transform, x: menuSticker.transform.x + 24, y: menuSticker.transform.y + 24 },
+            }),
+            onDelete: () => removeSticker(menuSticker.id),
+          }),
+        })
+      default:
+        return createContextMenuItems({
+          targetType: 'canvas',
+          targetId: null,
+          onPaste: () => void pasteFromClipboard(selectedSlotId ?? templateConfig.layers.slots[0]?.id),
           onReset: () => {
             // 전체 초기화 — 템플릿을 다시 로드해 처음 상태로 (M6)
             const initialConfig = initialTemplateConfigRef.current
@@ -2472,42 +2175,316 @@ function CanvasEditorContent({
               toast.success('처음 상태로 되돌렸어요')
             }
           },
-        })}
+        })
+    }
+  }
+
+  return (
+    <div className="flex h-dvh flex-col bg-paper text-ink">
+      <EditorTopBar
+        title={title}
+        onTitleChange={handleTitleChange}
+        onExit={handleEditorExit}
+        isDirty={isDirty}
+        isSaving={isSaving}
+        lastAutoSave={lastAutoSave}
+        formatTimeAgo={formatTimeAgo}
+        onSave={handleSave}
+        canUndo={canUndoNow}
+        canRedo={canRedoNow}
+        onUndo={undo}
+        onRedo={redo}
+        onShowShortcuts={() => setShowShortcutsModal(true)}
+        activeSessionId={activeSessionId}
+        isCollabConnected={collab?.isConnected ?? false}
+        participantCount={participantCount}
+        isStartingCollab={isStartingCollab}
+        onStartCollab={handleStartCollaboration}
+        onOpenInvite={() => setShowInviteModal(true)}
+        onExport={() => setShowExportModal(true)}
       />
 
-      {/* 협업 확장: 참여자 아바타 (왼쪽 하단 가로 정렬) */}
-      {activeSessionId && collab && (
-        <div className="fixed bottom-4 left-4 z-30">
-          <ParticipantAvatars
-            sessionId={activeSessionId}
-            user={collab.localUser}
-            remoteUsers={collab.remoteUsers}
-            isHost={isHost}
-            myZone={collab.myZone}
-            maxVisible={6}
-          />
-        </div>
-      )}
-
-      {/* 협업 확장: 영역 선택 — 선택/닫기 후 칩으로 접히고, 칩 클릭으로 재오픈 */}
-      {activeSessionId && collab?.isConnected && (
-        <div className="fixed top-20 right-4 z-30">
-          {showZoneSelector ? (
-            <ZoneSelector
-              onZoneSelect={() => setShowZoneSelector(false)}
-              onClose={() => setShowZoneSelector(false)}
-            />
-          ) : (
-            <button
-              onClick={() => setShowZoneSelector(true)}
-              aria-label={`현재 영역: ${collab.myZone ?? '자유'}. 편집 영역 선택 열기`}
-              className="px-3 py-1.5 bg-white rounded-full shadow-md border border-gray-200 text-xs font-medium text-gray-700 hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-primary-500 focus:outline-none transition-colors"
+      {/* 모바일: 캔버스 위 · 도구 줄 아래(패널이 열리면 캔버스 자리가 줄어든다) / 데스크톱: 캔버스 + 오른쪽 패널 */}
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+          {/* 캔버스 영역 - 핀치 줌 지원 */}
+          <main
+            className="bg-dots min-h-0 flex-1 overflow-auto touch-pan-x touch-pan-y"
+            ref={containerRef}
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
+            onMouseMove={handleMouseMove}
+          >
+            <div
+              className="flex min-h-full min-w-full w-max items-center justify-center p-4 md:px-[88px] md:py-8"
+              data-tour="canvas-area"
+              onContextMenu={handleCanvasContextMenu}
             >
-              영역: {collab.myZone ?? '자유'}
+              {/* 줌된 크기를 레이아웃에 반영하는 래퍼 */}
+              <div
+                style={{
+                  width: templateConfig.canvas.width * zoom,
+                  height: templateConfig.canvas.height * zoom,
+                }}
+              >
+                <div
+                  className="relative overflow-hidden rounded-[6px] bg-card shadow-paper ring-1 ring-line"
+                  style={{
+                    width: templateConfig.canvas.width,
+                    height: templateConfig.canvas.height,
+                    transform: `scale(${zoom})`,
+                    transformOrigin: 'top left',
+                  }}
+                >
+                  <TemplateRenderer
+                    ref={rendererRef}
+                    config={templateConfig}
+                    handleSize={handlePx / zoom}
+                    formData={formData}
+                    images={images}
+                    colors={colors}
+                    slotTransforms={slotTransforms}
+                    selectedSlotId={selectedSlotId}
+                    selectedTextId={selectedTextId}
+                    selectedStickerId={selectedStickerId}
+                    onSlotClick={handleSlotClick}
+                    onTextClick={handleTextClick}
+                    onTextDoubleClick={handleTextDoubleClick}
+                    onSlotTransformChange={updateSlotTransform}
+                    onStickerClick={handleStickerClick}
+                    onStickerTransformChange={updateStickerTransform}
+                  />
+
+                  {/* Sprint 32: 협업 오버레이 */}
+                  {collab?.isConnected && (
+                    <CollabOverlay
+                      canvasWidth={templateConfig.canvas.width}
+                      canvasHeight={templateConfig.canvas.height}
+                      slots={templateConfig.layers.slots.map((slot, index) => ({
+                        id: slot.id,
+                        zone: index === 0 ? 'A' : 'B',
+                        transform: slot.transform,
+                      }))}
+                    />
+                  )}
+
+                  {/* Sprint 30: 인라인 텍스트 편집 오버레이 */}
+                  {editingTextId && templateConfig && (() => {
+                    const textField = templateConfig.layers.texts.find((t) => t.id === editingTextId)
+                    if (!textField) return null
+                    const { transform, style } = textField
+                    return (
+                      <div
+                        className="pointer-events-none absolute"
+                        style={{
+                          left: transform.x - transform.width / 2,
+                          top: transform.y - transform.height / 2,
+                          width: transform.width,
+                          height: transform.height,
+                        }}
+                      >
+                        <textarea
+                          ref={inlineInputRef}
+                          value={editingValue}
+                          onChange={(e) => setEditingValue(e.target.value)}
+                          onBlur={handleInlineEditComplete}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && !e.shiftKey) {
+                              e.preventDefault()
+                              handleInlineEditComplete()
+                            }
+                            if (e.key === 'Escape') {
+                              handleInlineEditCancel()
+                            }
+                          }}
+                          aria-label="글 고치기"
+                          className="pointer-events-auto size-full resize-none rounded-[6px] border-2 border-outline bg-card/90 text-ink focus:outline-none"
+                          style={{
+                            fontFamily: style.fontFamily,
+                            fontSize: style.fontSize,
+                            fontWeight: style.fontWeight === 'bold' ? 700 : 400,
+                            fontStyle: style.fontStyle === 'italic' ? 'italic' : 'normal',
+                            textAlign: style.align || 'center',
+                            lineHeight: style.lineHeight || 1.2,
+                            letterSpacing: style.letterSpacing,
+                            padding: 4,
+                          }}
+                        />
+                      </div>
+                    )
+                  })()}
+                </div>
+              </div>
+            </div>
+          </main>
+
+          {/* 모바일: 캔버스 아래 알약 줄(캔버스 그림 위에 얹지 않는다) / 데스크톱: 확대 알약만 오른쪽 아래에 세로로 */}
+          <div className="flex shrink-0 items-center justify-between gap-2 border-t border-line bg-paper px-3 py-1.5 md:contents">
+          <div
+            className="flex items-center rounded-full border-[1.5px] border-line bg-card md:hidden"
+            role="group"
+            aria-label="되돌리기 · 다시 하기"
+          >
+            <button
+              type="button"
+              onClick={undo}
+              disabled={!canUndoNow}
+              className={iconButton}
+              aria-label="되돌리기"
+            >
+              <Undo2 className="size-[18px]" aria-hidden="true" />
             </button>
+            <button
+              type="button"
+              onClick={redo}
+              disabled={!canRedoNow}
+              className={iconButton}
+              aria-label="다시 하기"
+            >
+              <Redo2 className="size-[18px]" aria-hidden="true" />
+            </button>
+          </div>
+
+          {/* 확대/축소 알약 */}
+          <div
+            className="flex items-center rounded-full border-[1.5px] border-line bg-card md:absolute md:bottom-5 md:right-5 md:z-10 md:flex-col md:py-1 md:shadow-paper"
+            role="group"
+            aria-label="크기 조절"
+          >
+            <button
+              type="button"
+              onClick={handleZoomOut}
+              className={iconButton}
+              title="축소"
+              aria-label={`축소 (현재 ${zoomPercent}%)`}
+            >
+              <ZoomOut className="size-[18px]" aria-hidden="true" />
+            </button>
+            <span className="min-w-[3.25rem] text-center text-[13px] font-bold tabular-nums text-ink-soft md:order-first md:min-w-0 md:py-2 md:text-[12px]" aria-live="polite">
+              {zoomPercent}%
+            </span>
+            <button
+              type="button"
+              onClick={handleZoomIn}
+              className={iconButton}
+              title="확대"
+              aria-label={`확대 (현재 ${zoomPercent}%)`}
+            >
+              <ZoomIn className="size-[18px]" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={handleZoomReset}
+              className={cn(iconButton, 'hidden md:flex')}
+              title="처음 크기"
+              aria-label="처음 크기"
+            >
+              <RotateCcw className="size-[18px]" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={handleFitToScreen}
+              className={iconButton}
+              title="화면에 맞춤"
+              aria-label="캔버스를 화면에 맞춤"
+            >
+              <Maximize className="size-[18px]" aria-hidden="true" />
+            </button>
+          </div>
+          </div>
+
+          {/* 같이 채우기: 참여자 · 내 칸 — 캔버스 왼쪽 위 */}
+          {activeSessionId && collab && (
+            <div className="absolute left-3 top-3 z-10 flex flex-wrap items-start gap-2 md:left-5 md:top-5">
+              <ParticipantAvatars
+                sessionId={activeSessionId}
+                user={collab.localUser}
+                remoteUsers={collab.remoteUsers}
+                isHost={isHost}
+                myZone={collab.myZone}
+                maxVisible={6}
+              />
+              {collab.isConnected && (
+                showZoneSelector ? (
+                  <ZoneSelector
+                    onZoneSelect={() => setShowZoneSelector(false)}
+                    onClose={() => setShowZoneSelector(false)}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setShowZoneSelector(true)}
+                    aria-label={`내 칸: ${collab.myZone ? `${collab.myZone}칸` : '자유'}. 칸 고르기`}
+                    className={cn(
+                      'flex h-11 items-center gap-1.5 rounded-full border-[1.5px] border-outline px-4 text-[13px] font-bold text-on-sticker shadow-sticker-sm',
+                      collab.myZone === 'A'
+                        ? 'bg-sticker-pink'
+                        : collab.myZone === 'B'
+                          ? 'bg-sticker-mint'
+                          : 'bg-sticker-paper'
+                    )}
+                  >
+                    {collab.myZone ? `${collab.myZone}칸` : '자유'}
+                  </button>
+                )
+              )}
+            </div>
           )}
         </div>
-      )}
+
+        {/* 편집 패널 — 한 벌만 마운트: 데스크톱 오른쪽 / 모바일 아래 도구 줄 + 그 위 패널 */}
+        <EditorSidebar
+          isOpen={isSidebarOpen}
+          onOpenChange={setIsSidebarOpen}
+          assetContext={editorAssetContext}
+          onAssetError={handleAssetError}
+        />
+      </div>
+
+      <ExportModal
+        isOpen={showExportModal}
+        onClose={closeExportModal}
+        formats={exportFormats}
+        format={exportFormat}
+        onFormatChange={setExportFormat}
+        scale={effectiveScale}
+        onScaleChange={setExportScale}
+        watermark={policy.watermark}
+        highResLocked={!policy.highRes}
+        exportsLeft={exportsLeft}
+        onLocked={(reason) => {
+          setShowExportModal(false)
+          setUpgradeReason(reason)
+        }}
+        canvasWidth={templateConfig.canvas.width}
+        canvasHeight={templateConfig.canvas.height}
+        isExporting={isExporting}
+        progress={exportProgress}
+        error={exportError}
+        onExport={handleExport}
+      />
+
+      <UpgradeModal
+        isOpen={upgradeReason !== null}
+        onClose={() => setUpgradeReason(null)}
+        feature={upgradeReason ?? undefined}
+      />
+
+      {/* 단축키 도움말 모달 */}
+      <KeyboardShortcutsModal
+        isOpen={showShortcutsModal}
+        onClose={() => setShowShortcutsModal(false)}
+      />
+
+      {/* 첫 방문 안내(OnboardingTour)는 떼어 뒀다 — 이름표만 든 카드 다섯 장이라 처음 온 사람을 막기만 했다. 파일은 남아 있다. */}
+
+      {/* Sprint 33: 컨텍스트 메뉴 */}
+      <ContextMenu
+        state={contextMenu.state}
+        onClose={contextMenu.close}
+        items={buildMenuItems()}
+      />
 
       {/* 협업 확장: 연결 끊김 배너 */}
       <ConnectionBanner
@@ -2527,7 +2504,7 @@ function CanvasEditorContent({
         inviteCode={collabSession?.inviteCode || activeSessionId?.slice(-6).toUpperCase() || 'DEMO'}
         sessionId={activeSessionId || ''}
         maxParticipants={collabSession?.maxParticipants || 2}
-        currentParticipants={(collab?.remoteUsers?.size ?? 0) + 1}
+        currentParticipants={participantCount}
       />
     </div>
   )

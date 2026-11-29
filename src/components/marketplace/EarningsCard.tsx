@@ -1,98 +1,62 @@
 'use client'
 
-import { TrendingUp, TrendingDown, DollarSign, ShoppingCart, Award, Wallet } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { ArrowUpRight, ArrowDownRight } from 'lucide-react'
+import { Tag } from '@/components/ui/tag'
 import { cn } from '@/lib/utils/cn'
 import { formatCurrency, calculateGrowth, type CreatorStats } from '@/hooks/useCreatorEarnings'
+
+const card = 'rounded-[20px] border border-line bg-card shadow-paper'
+
+/** 숫자 칸 하나: 이름표 · 큰 숫자 · 꼬리 한 줄이 칸마다 같은 자리에 선다 */
+function StatCell({ label, value, foot }: { label: string; value: string; foot: ReactNode }) {
+  return (
+    <div className={cn(card, 'flex min-w-0 flex-col p-4 md:p-5')}>
+      <span className="text-sm font-semibold text-ink-soft">{label}</span>
+      <span className="mt-2 truncate text-lg font-extrabold leading-tight tabular-nums text-ink sm:text-[22px] md:text-2xl">
+        {value}
+      </span>
+      <span className="mt-auto truncate pt-1.5 text-xs tabular-nums text-ink-faint">{foot}</span>
+    </div>
+  )
+}
+
+function Growth({ value }: { value: number }) {
+  if (value === 0) return <>지난달과 같아요</>
+  const up = value > 0
+  const Icon = up ? ArrowUpRight : ArrowDownRight
+  return (
+    <span className={cn('inline-flex items-center gap-0.5 font-semibold', up ? 'text-success-dark' : 'text-error-dark')}>
+      <Icon className="size-3.5" aria-hidden="true" />
+      지난달보다 {up ? '+' : ''}
+      {value}%
+    </span>
+  )
+}
 
 interface EarningsCardProps {
   stats: CreatorStats
   className?: string
 }
 
+/** 숫자 요약 넷: 모바일 2열 · 데스크톱 4열, 같은 칸 높이 */
 export function EarningsCard({ stats, className }: EarningsCardProps) {
   const growth = calculateGrowth(stats.thisMonthEarnings, stats.lastMonthEarnings)
-  const isPositiveGrowth = growth >= 0
 
   return (
-    <div className={cn('grid grid-cols-2 lg:grid-cols-4 gap-4', className)}>
-      {/* 총 수익 */}
-      <div className="bg-gradient-to-br from-primary-50 to-accent-50 rounded-2xl p-4 border border-primary-100">
-        <div className="flex items-center gap-2 mb-2">
-          <div className="w-8 h-8 rounded-full bg-primary-200 flex items-center justify-center">
-            <DollarSign className="w-4 h-4 text-primary-600" />
-          </div>
-          <span className="text-sm text-gray-600">총 수익</span>
-        </div>
-        <p className="text-2xl font-bold text-gray-900">
-          {formatCurrency(stats.totalEarnings)}
-        </p>
-        <p className="text-xs text-gray-500 mt-1">
-          수수료 20% 차감 후
-        </p>
-      </div>
-
-      {/* 이번 달 수익 */}
-      <div className="bg-white rounded-2xl p-4 border border-gray-200">
-        <div className="flex items-center gap-2 mb-2">
-          <div className="w-8 h-8 rounded-full bg-green-100 flex items-center justify-center">
-            <TrendingUp className="w-4 h-4 text-green-600" />
-          </div>
-          <span className="text-sm text-gray-600">이번 달</span>
-        </div>
-        <p className="text-2xl font-bold text-gray-900">
-          {formatCurrency(stats.thisMonthEarnings)}
-        </p>
-        <div className="flex items-center gap-1 mt-1">
-          {isPositiveGrowth ? (
-            <TrendingUp className="w-3 h-3 text-green-500" />
-          ) : (
-            <TrendingDown className="w-3 h-3 text-red-500" />
-          )}
-          <span className={cn(
-            'text-xs font-medium',
-            isPositiveGrowth ? 'text-green-600' : 'text-red-600'
-          )}>
-            {isPositiveGrowth ? '+' : ''}{growth}% 전월 대비
-          </span>
-        </div>
-      </div>
-
-      {/* 정산 대기 */}
-      <div className="bg-white rounded-2xl p-4 border border-gray-200">
-        <div className="flex items-center gap-2 mb-2">
-          <div className="w-8 h-8 rounded-full bg-amber-100 flex items-center justify-center">
-            <Wallet className="w-4 h-4 text-amber-600" />
-          </div>
-          <span className="text-sm text-gray-600">정산 대기</span>
-        </div>
-        <p className="text-2xl font-bold text-gray-900">
-          {formatCurrency(stats.pendingPayout)}
-        </p>
-        <p className="text-xs text-gray-500 mt-1">
-          매월 15일 정산
-        </p>
-      </div>
-
-      {/* 총 판매 */}
-      <div className="bg-white rounded-2xl p-4 border border-gray-200">
-        <div className="flex items-center gap-2 mb-2">
-          <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center">
-            <ShoppingCart className="w-4 h-4 text-blue-600" />
-          </div>
-          <span className="text-sm text-gray-600">총 판매</span>
-        </div>
-        <p className="text-2xl font-bold text-gray-900">
-          {stats.totalSales}건
-        </p>
-        <p className="text-xs text-gray-500 mt-1">
-          이번 달 {stats.thisMonthSales}건
-        </p>
-      </div>
+    <div className={cn('grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4', className)}>
+      <StatCell label="총 수익" value={formatCurrency(stats.totalEarnings)} foot="수수료 20% 뺀 값" />
+      <StatCell label="이번 달" value={formatCurrency(stats.thisMonthEarnings)} foot={<Growth value={growth} />} />
+      <StatCell label="정산 대기" value={formatCurrency(stats.pendingPayout)} foot="매월 15일 정산" />
+      <StatCell
+        label="총 판매"
+        value={`${stats.totalSales.toLocaleString('ko-KR')}건`}
+        foot={`이번 달 ${stats.thisMonthSales.toLocaleString('ko-KR')}건`}
+      />
     </div>
   )
 }
 
-// 베스트셀러 카드
 interface TopSellerCardProps {
   template: {
     id: string
@@ -102,74 +66,17 @@ interface TopSellerCardProps {
   className?: string
 }
 
+/** 가장 많이 팔린 틀. 판매가 없으면 그리지 않는다 */
 export function TopSellerCard({ template, className }: TopSellerCardProps) {
-  if (!template) {
-    return (
-      <div className={cn('bg-gray-50 rounded-2xl p-6 border border-gray-200 text-center', className)}>
-        <Award className="w-12 h-12 text-gray-300 mx-auto mb-2" />
-        <p className="text-gray-500">아직 판매 내역이 없어요</p>
-      </div>
-    )
-  }
+  if (!template) return null
 
   return (
-    <div className={cn('bg-gradient-to-br from-amber-50 to-orange-50 rounded-2xl p-6 border border-amber-200', className)}>
-      <div className="flex items-center gap-3 mb-4">
-        <div className="w-10 h-10 rounded-full bg-gradient-to-br from-amber-400 to-orange-400 flex items-center justify-center">
-          <Award className="w-5 h-5 text-white" />
-        </div>
-        <div>
-          <p className="text-sm text-amber-700 font-medium">베스트셀러</p>
-          <p className="text-xs text-amber-600">가장 많이 팔린 틀</p>
-        </div>
-      </div>
-      <h3 className="text-lg font-bold text-gray-900 mb-1">{template.title}</h3>
-      <p className="text-sm text-gray-600">총 {template.sales}건 판매</p>
-    </div>
-  )
-}
-
-// 수익 요약 미니 카드
-interface EarningsMiniCardProps {
-  label: string
-  value: string | number
-  icon: React.ReactNode
-  trend?: {
-    value: number
-    isPositive: boolean
-  }
-  className?: string
-}
-
-export function EarningsMiniCard({
-  label,
-  value,
-  icon,
-  trend,
-  className,
-}: EarningsMiniCardProps) {
-  return (
-    <div className={cn('bg-white rounded-xl p-4 border border-gray-200', className)}>
-      <div className="flex items-center justify-between mb-2">
-        <span className="text-sm text-gray-500">{label}</span>
-        {icon}
-      </div>
-      <p className="text-xl font-bold text-gray-900">{value}</p>
-      {trend && (
-        <div className="flex items-center gap-1 mt-1">
-          {trend.isPositive ? (
-            <TrendingUp className="w-3 h-3 text-green-500" />
-          ) : (
-            <TrendingDown className="w-3 h-3 text-red-500" />
-          )}
-          <span className={cn(
-            'text-xs',
-            trend.isPositive ? 'text-green-600' : 'text-red-600'
-          )}>
-            {trend.isPositive ? '+' : ''}{trend.value}%
-          </span>
-        </div>
-      )}
+    <div className={cn(card, 'flex min-w-0 flex-col p-5', className)}>
+      <Tag variant="premium" className="self-start">베스트</Tag>
+      <p className="mt-3 truncate text-lg font-bold text-ink">{template.title}</p>
+      <p className="mt-auto pt-1 text-sm tabular-nums text-ink-soft">
+        {template.sales.toLocaleString('ko-KR')}건 판매
+      </p>
     </div>
   )
 }

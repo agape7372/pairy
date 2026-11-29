@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createClient, IS_DEMO_MODE } from '@/lib/supabase/client'
 import {
   useMarketplaceStore,
@@ -27,6 +27,80 @@ export interface MonthlyData {
   earnings: number
 }
 
+const PAYOUT_REQUEST_STORAGE_PREFIX = 'pairy:payout-request-id:'
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+const SHA256_RE = /^[0-9a-f]{64}$/
+
+interface PendingPayoutAttempt {
+  requestId: string
+  fingerprint: string
+}
+
+function payoutRequestStorageKey(userId: string): string {
+  return `${PAYOUT_REQUEST_STORAGE_PREFIX}${userId}`
+}
+
+function readPendingPayoutAttempt(userId: string): PendingPayoutAttempt | null {
+  try {
+    const stored = sessionStorage.getItem(payoutRequestStorageKey(userId))
+    if (!stored) return null
+    const parsed = JSON.parse(stored) as Partial<PendingPayoutAttempt>
+    return (
+      typeof parsed.requestId === 'string'
+      && UUID_RE.test(parsed.requestId)
+      && typeof parsed.fingerprint === 'string'
+      && SHA256_RE.test(parsed.fingerprint)
+    )
+      ? { requestId: parsed.requestId, fingerprint: parsed.fingerprint }
+      : null
+  } catch {
+    return null
+  }
+}
+
+function persistPendingPayoutAttempt(userId: string, attempt: PendingPayoutAttempt): void {
+  try {
+    sessionStorage.setItem(payoutRequestStorageKey(userId), JSON.stringify(attempt))
+  } catch {
+    // 저장소가 막혀도 현재 마운트의 ref 로는 재시도 멱등성을 유지한다.
+  }
+}
+
+function clearPendingPayoutAttempt(userId: string): void {
+  try {
+    sessionStorage.removeItem(payoutRequestStorageKey(userId))
+  } catch {
+    // 브라우저 저장소 정책으로 삭제가 막힌 경우 다음 성공 응답에서 다시 시도한다.
+  }
+}
+
+async function createPayoutPayloadFingerprint(
+  amount: number,
+  bankInfo: PayoutRequest['bankInfo']
+): Promise<string> {
+  const canonicalPayload = JSON.stringify([
+    'payout-v1',
+    amount,
+    bankInfo.bankName.trim(),
+    bankInfo.accountNumber.trim(),
+    bankInfo.accountHolder.trim(),
+  ])
+  const digest = await globalThis.crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(canonicalPayload)
+  )
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+function redactedBankInfo(): PayoutRequest['bankInfo'] {
+  return { bankName: '', accountNumber: '', accountHolder: '' }
+}
+
+/** KRW 정산 정본: 판매 건별 gross의 80%를 원 단위로 내림한다. */
+export function calculateCreatorNetAmount(amount: number): number {
+  return Math.floor(amount * (1 - COMMISSION_RATE))
+}
+
 /** 서버 purchases 행 → Sale 뷰모델 (수수료 20% 서버 원장 기준 파생) */
 interface ServerPurchaseRow {
   id: string
@@ -40,7 +114,8 @@ interface ServerPurchaseRow {
 
 function mapServerSale(row: ServerPurchaseRow): Sale {
   const amount = Number(row.amount)
-  const commission = amount * COMMISSION_RATE
+  const netAmount = calculateCreatorNetAmount(amount)
+  const commission = amount - netAmount
   return {
     id: row.id,
     templateId: row.template_id ?? '',
@@ -49,7 +124,7 @@ function mapServerSale(row: ServerPurchaseRow): Sale {
     buyerName: row.buyer?.display_name ?? '구매자',
     amount,
     commission,
-    netAmount: amount - commission,
+    netAmount,
     soldAt: row.created_at,
   }
 }
@@ -62,6 +137,11 @@ export function useCreatorEarnings() {
   // 프로덕션(C-4): 매출·정산 진실은 서버 원장 — purchases(크리에이터 SELECT 정책) + payout_requests
   const [serverSales, setServerSales] = useState<Sale[]>([])
   const [serverPayoutRequests, setServerPayoutRequests] = useState<PayoutRequest[]>([])
+  // 서버 원장을 처음 받기 전 — 화면이 0원을 잠깐 보이지 않게 뼈대를 띄운다
+  const [serverLoading, setServerLoading] = useState(!IS_DEMO_MODE)
+  const pendingRequestRef = useRef<
+    (PendingPayoutAttempt & { userId: string }) | null
+  >(null)
 
   useEffect(() => {
     if (IS_DEMO_MODE) return
@@ -69,7 +149,11 @@ export function useCreatorEarnings() {
     ;(async () => {
       const supabase = createClient()
       const { data: { user } } = await supabase.auth.getUser()
-      if (!user || cancelled) return
+      if (cancelled) return
+      if (!user) {
+        setServerLoading(false)
+        return
+      }
 
       const [salesRes, payoutRes] = await Promise.all([
         supabase
@@ -81,11 +165,12 @@ export function useCreatorEarnings() {
           .order('created_at', { ascending: false }),
         supabase
           .from('payout_requests')
-          .select('*')
+          .select('id, request_id, amount, status, processed_at, created_at')
           .eq('user_id', user.id)
           .order('created_at', { ascending: false }),
       ])
       if (cancelled) return
+      setServerLoading(false)
 
       if (salesRes.data) {
         setServerSales(
@@ -99,12 +184,24 @@ export function useCreatorEarnings() {
           status: row.status,
           requestedAt: row.created_at,
           processedAt: row.processed_at,
-          bankInfo: {
-            bankName: row.bank_name,
-            accountNumber: row.account_number,
-            accountHolder: row.account_holder,
-          },
+          // 목록 화면은 계좌정보를 사용하지 않는다. 원문 PII 는 브라우저로 재조회하지 않는다.
+          bankInfo: redactedBankInfo(),
         })))
+
+        // 직전 응답이 유실됐어도 목록에 request_id 가 보이면 서버 성공이 확인된 것이다.
+        const pendingAttempt = readPendingPayoutAttempt(user.id)
+        if (
+          pendingAttempt
+          && payoutRes.data.some((row) => row.request_id === pendingAttempt.requestId)
+        ) {
+          clearPendingPayoutAttempt(user.id)
+          if (
+            pendingRequestRef.current?.userId === user.id
+            && pendingRequestRef.current.requestId === pendingAttempt.requestId
+          ) {
+            pendingRequestRef.current = null
+          }
+        }
       }
     })()
     return () => { cancelled = true }
@@ -113,7 +210,7 @@ export function useCreatorEarnings() {
   const sales = IS_DEMO_MODE ? demoSales : serverSales
   const payoutRequests = IS_DEMO_MODE ? demoPayoutRequests : serverPayoutRequests
 
-  /** 정산 신청 — 프로덕션은 서버 원장 insert, 데모는 localStorage. 성공 여부 반환. */
+  /** 정산 신청 — 프로덕션은 서버 검증 RPC, 데모는 localStorage. 성공 여부 반환. */
   const requestPayout = async (
     amount: number,
     bankInfo: PayoutRequest['bankInfo']
@@ -123,32 +220,49 @@ export function useCreatorEarnings() {
       return true
     }
 
+    if (!Number.isSafeInteger(amount)) return false
+
     try {
       const supabase = createClient()
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return false
 
+      const fingerprint = await createPayoutPayloadFingerprint(amount, bankInfo)
+      const rememberedAttempt = pendingRequestRef.current?.userId === user.id
+        ? pendingRequestRef.current
+        : readPendingPayoutAttempt(user.id)
+      const attempt: PendingPayoutAttempt = rememberedAttempt?.fingerprint === fingerprint
+        ? rememberedAttempt
+        : { requestId: globalThis.crypto.randomUUID(), fingerprint }
+
+      pendingRequestRef.current = {
+        userId: user.id,
+        requestId: attempt.requestId,
+        fingerprint: attempt.fingerprint,
+      }
+      persistPendingPayoutAttempt(user.id, attempt)
+
       const { data, error } = await supabase
-        .from('payout_requests')
-        .insert({
-          user_id: user.id,
-          amount,
-          bank_name: bankInfo.bankName,
-          account_number: bankInfo.accountNumber,
-          account_holder: bankInfo.accountHolder,
+        .rpc('request_payout', {
+          p_request_id: attempt.requestId,
+          p_amount: amount,
+          p_bank_name: bankInfo.bankName,
+          p_account_number: bankInfo.accountNumber,
+          p_account_holder: bankInfo.accountHolder,
         })
-        .select()
-        .single()
 
       if (error || !data) return false
 
+      pendingRequestRef.current = null
+      clearPendingPayoutAttempt(user.id)
       setServerPayoutRequests((prev) => [{
         id: data.id,
         amount: data.amount,
         status: data.status,
         requestedAt: data.created_at,
         processedAt: data.processed_at,
-        bankInfo,
+        // RPC 영수증도 계좌 PII 를 반환하지 않는다.
+        bankInfo: redactedBankInfo(),
       }, ...prev])
       return true
     } catch {
@@ -242,6 +356,7 @@ export function useCreatorEarnings() {
     recentSales,
     payoutRequests,
     requestPayout,
+    isLoading: serverLoading,
   }
 }
 

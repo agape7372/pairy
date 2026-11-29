@@ -103,6 +103,27 @@ describe('POST /api/payments/prepare', () => {
     expect(res.status).toBe(401)
   })
 
+  it('Bearer 토큰이 있으면 그 토큰으로 사용자를 읽는다(브라우저 세션은 쿠키가 없다)', async () => {
+    const getUser = jest.fn(async () => ({ data: { user: null } }))
+    mockedCreateClient.mockResolvedValue({ auth: { getUser } })
+    const req = {
+      json: async () => null,
+      headers: new Headers({ Authorization: 'Bearer tok-123' }),
+    } as unknown as NextRequest
+    const res = await preparePost(req)
+    expect(getUser).toHaveBeenCalledWith('tok-123')
+    expect(res.status).toBe(401)
+  })
+
+  it('둘러보기(익명) 계정은 결제 준비를 거절한다', async () => {
+    authAs({ ...USER, is_anonymous: true } as typeof USER)
+    const { from } = adminWith([])
+    const res = await preparePost(makeReq(null))
+    expect(res.status).toBe(403)
+    expect((await res.json()).error).toMatch(/계정을 연결/)
+    expect(from).not.toHaveBeenCalled()
+  })
+
   it('구독: 금액은 서버 정가로 강제된다 (클라 입력 무시)', async () => {
     authAs(USER)
     const insertChain = chain({ error: null })

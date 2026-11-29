@@ -1,83 +1,53 @@
 import Link from 'next/link'
-import { Palette, Users, Share2, Sparkles } from 'lucide-react'
-import { Button } from '@/components/ui'
+import type { ReactNode } from 'react'
+import { Button } from '@/components/ui/button'
+import { PageHeader, pageColumn } from '@/components/ui/page-header'
+import { TwoCellsArt, TogetherArt, UploadArt } from '@/components/docs/AboutArt'
 
 export const metadata = {
-  title: '서비스 소개 | Pairy',
-  description: '자캐 페어틀을 만들고, 함께 꾸미고, 공유하는 곳 — 페어리',
+  title: '소개',
+  description: '자캐 페어틀을 같이 채우는 곳',
 }
 
-// 실제 소개 페이지 (M6) — 기존엔 HomeClient 재렌더라 홈 복제 + 이중 푸터였음
+const PARTS: { label: string; sub: string; art: ReactNode }[] = [
+  { label: '두 칸', sub: 'A칸 · B칸에 자캐 하나씩', art: <TwoCellsArt /> },
+  { label: '같이 채우기', sub: '초대 코드 하나로 한 장을', art: <TogetherArt /> },
+  { label: '틀 올리기', sub: '만든 틀을 올려 나누기', art: <UploadArt /> },
+]
+
+/** 소개 — 콘셉트 세 칸. 칸 꼴은 홈 「쓰는 순서」와 같다(떨어진 옅은 선 카드 + 버터 번호) */
 export default function AboutPage() {
   return (
-    <div className="animate-fade-in">
-      {/* Hero */}
-      <section className="py-16 sm:py-24 px-4 bg-gradient-to-b from-primary-50 to-white text-center">
-        <div className="max-w-2xl mx-auto">
-          <h1 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-4">
-            자캐의 순간을 <span className="text-primary-400">페어리</span>에서
-          </h1>
-          <p className="text-gray-500 text-base sm:text-lg leading-relaxed">
-            페어리(Pairy)는 자캐(오리지널 캐릭터) 페어틀을 만들고,
-            친구와 실시간으로 함께 꾸미고, 완성한 작품을 공유하는 공간이에요.
-          </p>
-        </div>
-      </section>
+    <div className="animate-paper-in">
+      <PageHeader id="about-title" title="페어리" sub="자캐 페어틀을 둘이 같이 채워요" />
 
-      {/* Features */}
-      <section className="py-12 px-4">
-        <div className="max-w-4xl mx-auto grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {[
-            {
-              icon: Palette,
-              title: '페어틀 에디터',
-              body: '틀을 고르고 자캐 이미지와 텍스트를 채워 나만의 페어틀을 완성해요.',
-            },
-            {
-              icon: Users,
-              title: '실시간 협업',
-              body: '초대 코드 하나로 친구와 같은 캔버스를 동시에 꾸밀 수 있어요.',
-            },
-            {
-              icon: Share2,
-              title: '작품 공유',
-              body: '완성한 작품은 링크 한 줄로 공유 — 미리보기 카드까지 예쁘게.',
-            },
-            {
-              icon: Sparkles,
-              title: '자료 허브',
-              body: '이메레스·트레틀·페어틀 자료를 올리고 나누는 창작 허브예요.',
-            },
-          ].map((f) => (
-            <div
-              key={f.title}
-              className="p-6 bg-white rounded-2xl border border-gray-200 hover:shadow-md transition-shadow"
+      <section aria-label="페어리 한 장" className={`${pageColumn('wide')} py-10 md:py-14`}>
+        <ol className="grid gap-3 md:grid-cols-3 md:gap-6">
+          {PARTS.map((p, i) => (
+            <li
+              key={p.label}
+              className="flex items-center gap-4 rounded-[20px] border border-line bg-card p-3 shadow-paper md:flex-col md:items-stretch md:gap-0 md:p-4"
             >
-              <div className="w-10 h-10 rounded-xl bg-primary-100 flex items-center justify-center mb-3">
-                <f.icon className="w-5 h-5 text-primary-500" />
+              <div className="h-[72px] w-[116px] shrink-0 rounded-[14px] bg-paper-sunk md:h-36 md:w-full">{p.art}</div>
+              <div className="flex min-w-0 items-center gap-3 md:mt-4 md:px-1">
+                <span
+                  aria-hidden="true"
+                  className="flex size-8 shrink-0 items-center justify-center rounded-full border-[1.5px] border-outline bg-sticker-butter font-display text-base leading-none text-on-sticker"
+                >
+                  {i + 1}
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-[15px] font-bold leading-snug text-ink md:text-base">{p.label}</span>
+                  <span className="block text-[13px] leading-snug text-ink-soft">{p.sub}</span>
+                </span>
               </div>
-              <h2 className="font-bold text-gray-900 mb-1">{f.title}</h2>
-              <p className="text-sm text-gray-500 leading-relaxed">{f.body}</p>
-            </div>
+            </li>
           ))}
-        </div>
-      </section>
-
-      {/* CTA */}
-      <section className="py-12 px-4 text-center">
-        <div className="max-w-md mx-auto p-8 bg-gradient-to-r from-primary-50 to-accent-50 rounded-3xl border border-primary-100">
-          <h2 className="text-xl font-bold text-gray-900 mb-2">바로 시작해보세요</h2>
-          <p className="text-sm text-gray-500 mb-6">
-            회원가입하면 작품 저장과 협업, 자료 업로드까지 모두 쓸 수 있어요.
-          </p>
-          <div className="flex items-center justify-center gap-3">
-            <Button asChild>
-              <Link href="/editor/new">에디터 열기</Link>
-            </Button>
-            <Button asChild variant="outline">
-              <Link href="/templates">자료 허브 구경</Link>
-            </Button>
-          </div>
+        </ol>
+        <div className="mt-8 flex justify-center">
+          <Button asChild size="lg">
+            <Link href="/editor/new">틀 채우기</Link>
+          </Button>
         </div>
       </section>
     </div>

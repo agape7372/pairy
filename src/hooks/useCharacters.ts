@@ -20,8 +20,6 @@ import { createClient, IS_DEMO_MODE } from '@/lib/supabase/client'
 import { useUser } from './useUser'
 import type {
   Character,
-  CharacterInsert,
-  CharacterUpdate,
   CharacterMetadata,
   Json,
 } from '@/types/database.types'
@@ -30,7 +28,6 @@ import {
   CHARACTER_DESCRIPTION_MAX_LENGTH,
   WORLD_NAME_MAX_LENGTH,
   MAX_CHARACTERS_FREE,
-  MAX_CHARACTERS_PREMIUM,
 } from '@/types/database.types'
 
 // ============================================
@@ -41,7 +38,7 @@ const DEMO_STORAGE_KEY = 'pairy_characters'
 const DEMO_STORAGE_QUOTA_MB = 5 // localStorage 할당량
 
 /** 기본 캐릭터 색상 팔레트 */
-export const CHARACTER_COLORS = [
+const CHARACTER_COLORS = [
   '#FF6B6B', // 코랄 레드
   '#4ECDC4', // 민트
   '#45B7D1', // 스카이블루
@@ -156,7 +153,7 @@ function safeJsonParse<T>(json: string, fallback: T): T {
 }
 
 /** 랜덤 색상 선택 (기존 색상 회피) */
-export function getNextColor(existingColors: string[]): string {
+function getNextColor(existingColors: string[]): string {
   const availableColors = CHARACTER_COLORS.filter(
     (color) => !existingColors.includes(color)
   )
@@ -166,50 +163,8 @@ export function getNextColor(existingColors: string[]): string {
   return CHARACTER_COLORS[Math.floor(Math.random() * CHARACTER_COLORS.length)]
 }
 
-// ============================================
-// 데모 데이터
-// ============================================
-
-const createDemoCharacters = (): Character[] => [
-  {
-    id: 'demo-char-strawberry',
-    user_id: 'demo-user',
-    name: '딸기',
-    color: '#FF6B6B',
-    avatar_url: null,
-    description: '상큼발랄하고 긍정적인 성격의 캐릭터입니다.',
-    metadata: {
-      hairColor: '#FF6B6B',
-      eyeColor: '#E74C3C',
-      mainColor: '#FF6B6B',
-      birthday: '03-14',
-    },
-    world_name: null,
-    sort_order: 0,
-    is_favorite: false,
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  },
-  {
-    id: 'demo-char-mint',
-    user_id: 'demo-user',
-    name: '민트',
-    color: '#4ECDC4',
-    avatar_url: null,
-    description: '차분하고 지적인 성격으로, 책 읽기를 좋아합니다.',
-    metadata: {
-      hairColor: '#1ABC9C',
-      eyeColor: '#3498DB',
-      mainColor: '#4ECDC4',
-      birthday: '11-22',
-    },
-    world_name: null,
-    sort_order: 1,
-    is_favorite: false,
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  },
-]
+// 예전 판이 심던 샘플 캐릭터 id. 사용자가 만든 것이 아니므로 읽을 때 걸러 낸다.
+const SEEDED_DEMO_CHARACTER_IDS = new Set(['demo-char-strawberry', 'demo-char-mint'])
 
 // ============================================
 // 메인 훅
@@ -238,24 +193,24 @@ export function useCharacters(): UseCharactersReturn {
 
       // 이름 검증
       if (!data.name || data.name.trim().length === 0) {
-        errors.push('캐릭터 이름을 입력해주세요.')
+        errors.push('이름을 적어 주세요')
       } else if (data.name.length > CHARACTER_NAME_MAX_LENGTH) {
-        errors.push(`이름은 ${CHARACTER_NAME_MAX_LENGTH}자 이하로 입력해주세요.`)
+        errors.push(`이름은 ${CHARACTER_NAME_MAX_LENGTH}자까지 적을 수 있어요`)
       }
 
       // 설명 검증
       if (data.description && data.description.length > CHARACTER_DESCRIPTION_MAX_LENGTH) {
-        errors.push(`설명은 ${CHARACTER_DESCRIPTION_MAX_LENGTH}자 이하로 입력해주세요.`)
+        errors.push(`소개는 ${CHARACTER_DESCRIPTION_MAX_LENGTH}자까지 적을 수 있어요`)
       }
 
       // 세계관 이름 검증
       if (data.world_name && data.world_name.length > WORLD_NAME_MAX_LENGTH) {
-        errors.push(`세계관 이름은 ${WORLD_NAME_MAX_LENGTH}자 이하로 입력해주세요.`)
+        errors.push(`세계관 이름은 ${WORLD_NAME_MAX_LENGTH}자까지 적을 수 있어요`)
       }
 
       // 색상 검증 (HEX 형식)
       if (data.color && !/^#[0-9A-Fa-f]{6}$/.test(data.color)) {
-        errors.push('올바른 색상 코드를 입력해주세요. (예: #FF6B6B)')
+        errors.push('색 코드를 확인해 주세요')
       }
 
       return {
@@ -281,12 +236,10 @@ export function useCharacters(): UseCharactersReturn {
     const stored = localStorage.getItem(DEMO_STORAGE_KEY)
     if (stored) {
       const parsed = safeJsonParse<Character[]>(stored, [])
+        .filter((c) => !SEEDED_DEMO_CHARACTER_IDS.has(c.id))
       setCharacters(parsed.sort((a, b) => a.sort_order - b.sort_order))
     } else {
-      // 초기 데모 데이터 생성
-      const demoData = createDemoCharacters()
-      localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(demoData))
-      setCharacters(demoData)
+      setCharacters([])
     }
   }, [])
 
@@ -345,7 +298,7 @@ export function useCharacters(): UseCharactersReturn {
         setOperationState('success')
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : '캐릭터를 불러오는데 실패했습니다.'
+      const message = err instanceof Error ? err.message : '자캐를 불러오지 못했어요'
       console.error('[useCharacters] Fetch error:', err)
       setError(message)
       setOperationState('error')
@@ -379,7 +332,7 @@ export function useCharacters(): UseCharactersReturn {
   const persistToStorage = useCallback((data: Character[]) => {
     if (shouldUseLocalStorage()) {
       if (!checkStorageQuota()) {
-        throw new Error('저장 공간이 부족합니다. 일부 캐릭터를 삭제해주세요.')
+        throw new Error('저장 공간이 부족해요. 자캐를 몇 개 지워 주세요')
       }
       localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(data))
     }
@@ -401,7 +354,7 @@ export function useCharacters(): UseCharactersReturn {
 
       // 생성 가능 여부 확인
       if (!canCreateMore()) {
-        setError(`캐릭터는 최대 ${MAX_CHARACTERS_FREE}개까지 생성할 수 있습니다.`)
+        setError(`자캐는 ${MAX_CHARACTERS_FREE}개까지 만들 수 있어요`)
         return null
       }
 
@@ -480,7 +433,7 @@ export function useCharacters(): UseCharactersReturn {
       } catch (err) {
         console.error('[useCharacters] Create error:', err)
         rollback()
-        const message = err instanceof Error ? err.message : '캐릭터 생성에 실패했습니다.'
+        const message = err instanceof Error ? err.message : '자캐를 만들지 못했어요'
         setError(message)
         setOperationState('error')
         return null
@@ -496,7 +449,7 @@ export function useCharacters(): UseCharactersReturn {
     async (id: string, input: UpdateCharacterInput): Promise<boolean> => {
       const existing = characters.find((c) => c.id === id)
       if (!existing) {
-        setError('캐릭터를 찾을 수 없습니다.')
+        setError('자캐를 찾을 수 없어요')
         return false
       }
 
@@ -572,7 +525,7 @@ export function useCharacters(): UseCharactersReturn {
       } catch (err) {
         console.error('[useCharacters] Update error:', err)
         rollback()
-        const message = err instanceof Error ? err.message : '캐릭터 수정에 실패했습니다.'
+        const message = err instanceof Error ? err.message : '자캐를 고치지 못했어요'
         setError(message)
         setOperationState('error')
         return false
@@ -588,7 +541,7 @@ export function useCharacters(): UseCharactersReturn {
     async (id: string): Promise<boolean> => {
       const existing = characters.find((c) => c.id === id)
       if (!existing) {
-        setError('캐릭터를 찾을 수 없습니다.')
+        setError('자캐를 찾을 수 없어요')
         return false
       }
 
@@ -636,7 +589,7 @@ export function useCharacters(): UseCharactersReturn {
       } catch (err) {
         console.error('[useCharacters] Delete error:', err)
         rollback()
-        const message = err instanceof Error ? err.message : '캐릭터 삭제에 실패했습니다.'
+        const message = err instanceof Error ? err.message : '자캐를 지우지 못했어요'
         setError(message)
         setOperationState('error')
         return false
@@ -733,7 +686,7 @@ export function useCharacters(): UseCharactersReturn {
       } catch (err) {
         console.error('[useCharacters] Reorder error:', err)
         rollback()
-        const message = err instanceof Error ? err.message : '순서 변경에 실패했습니다.'
+        const message = err instanceof Error ? err.message : '순서를 바꾸지 못했어요'
         setError(message)
         return false
       } finally {

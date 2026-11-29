@@ -63,6 +63,7 @@ export function useCreatorProfile(username: string): UseCreatorProfileReturn {
           .from('profiles')
           .select('id, username, display_name, avatar_url, bio, follower_count, created_at')
           .eq('username', username)
+          .not('username', 'is', null) // 익명(이름 없는) 프로필은 작가 페이지가 없다
           .maybeSingle()
 
         if (!profile) {

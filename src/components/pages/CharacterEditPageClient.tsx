@@ -1,19 +1,14 @@
 'use client'
 
 /**
- * 캐릭터 상세/편집 페이지 클라이언트 컴포넌트
+ * 자캐 고치기 화면 — 상태(불러오는 중 · 오류 · 없음)를 가른 뒤 폼을 띄운다
  */
 
-import { useEffect, useState, useCallback } from 'react'
-import { useRouter } from 'next/navigation'
-import { Loader2, AlertCircle, ArrowLeft } from 'lucide-react'
-import { Button } from '@/components/ui'
+import { useState, useCallback } from 'react'
+import { PairDots } from '@/components/ui/pair-dots'
+import { EmptyState } from '@/components/ui/empty-state'
 import { CharacterEditForm } from '@/components/characters/CharacterEditForm'
-import {
-  useCharacters,
-  type UpdateCharacterInput,
-  type CreateCharacterInput,
-} from '@/hooks/useCharacters'
+import { useCharacters, type UpdateCharacterInput, type CreateCharacterInput } from '@/hooks/useCharacters'
 import type { Character } from '@/types/database.types'
 
 interface CharacterEditPageClientProps {
@@ -21,8 +16,6 @@ interface CharacterEditPageClientProps {
 }
 
 export default function CharacterEditPageClient({ characterId }: CharacterEditPageClientProps) {
-  const router = useRouter()
-
   const {
     characters,
     isLoading,
@@ -35,111 +28,60 @@ export default function CharacterEditPageClient({ characterId }: CharacterEditPa
     refetch,
   } = useCharacters()
 
-  const [character, setCharacter] = useState<Character | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
-  const [notFound, setNotFound] = useState(false)
+  const [deletingCharacter, setDeletingCharacter] = useState<Character | null>(null)
 
-  // 캐릭터 찾기
-  useEffect(() => {
-    if (!isLoading && characters.length > 0) {
-      const found = characters.find((c) => c.id === characterId)
-      if (found) {
-        setCharacter(found)
-        setNotFound(false)
-      } else {
-        setNotFound(true)
-      }
-    } else if (!isLoading && characters.length === 0) {
-      // 캐릭터가 없는 경우
-      setNotFound(true)
-    }
-  }, [characters, characterId, isLoading])
+  // 낙관적 삭제 중에는 이동이 끝날 때까지 삭제 대상 스냅샷을 유지해 폼이 「없음」으로 깜빡이지 않게 한다.
+  const character =
+    characters.find((candidate) => candidate.id === characterId) ??
+    (isDeleting && deletingCharacter?.id === characterId ? deletingCharacter : null)
 
-  // 저장 핸들러
-  const handleSave = useCallback(async (data: UpdateCharacterInput | CreateCharacterInput) => {
-    if (!character) return null
-    return updateCharacter(character.id, data as UpdateCharacterInput)
-  }, [character, updateCharacter])
+  const handleSave = useCallback(
+    async (data: UpdateCharacterInput | CreateCharacterInput) => {
+      if (!character) return null
+      return updateCharacter(character.id, data as UpdateCharacterInput)
+    },
+    [character, updateCharacter]
+  )
 
-  // 삭제 핸들러
   const handleDelete = useCallback(async () => {
     if (!character) return false
+    setDeletingCharacter(character)
     setIsDeleting(true)
     const success = await deleteCharacter(character.id)
-    setIsDeleting(false)
+    if (!success) {
+      setDeletingCharacter(null)
+      setIsDeleting(false)
+    }
     return success
   }, [character, deleteCharacter])
 
-  // 복제 핸들러
   const handleDuplicate = useCallback(async () => {
     if (!character) return null
-
-    const duplicateData: CreateCharacterInput = {
+    return createCharacter({
       name: `${character.name} (복사본)`,
       color: character.color,
       description: character.description,
       avatar_url: character.avatar_url,
       metadata: character.metadata as CreateCharacterInput['metadata'],
-    }
-
-    return createCharacter(duplicateData)
+    })
   }, [character, createCharacter])
 
-  // 로딩 상태
   if (isLoading) {
     return (
-      <div className="flex flex-col items-center justify-center py-20">
-        <Loader2 className="w-8 h-8 text-primary-400 animate-spin mb-4" />
-        <p className="text-gray-500">캐릭터를 불러오는 중...</p>
+      <div className="flex justify-center py-24">
+        <PairDots />
       </div>
     )
   }
 
-  // 찾을 수 없음
-  if (notFound) {
-    return (
-      <div className="flex flex-col items-center justify-center py-20">
-        <div className="bg-gray-50 border border-gray-200 rounded-2xl p-8 max-w-md text-center">
-          <AlertCircle className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-          <h2 className="text-xl font-bold text-gray-900 mb-2">
-            캐릭터를 찾을 수 없어요
-          </h2>
-          <p className="text-gray-500 mb-6">
-            삭제되었거나 존재하지 않는 캐릭터예요.
-          </p>
-          <Button onClick={() => router.push('/my/characters')}>
-            <ArrowLeft className="w-4 h-4 mr-2" />
-            캐릭터 목록으로
-          </Button>
-        </div>
-      </div>
-    )
-  }
-
-  // 에러 상태
+  // 조회 오류는 빈 목록과 구분해 다시 시도할 수 있게 한다
   if (error && !character) {
-    return (
-      <div className="flex flex-col items-center justify-center py-20">
-        <div className="bg-red-50 border border-red-200 rounded-2xl p-8 max-w-md text-center">
-          <AlertCircle className="w-12 h-12 text-error mx-auto mb-4" />
-          <h2 className="text-xl font-bold text-gray-900 mb-2">
-            오류가 발생했어요
-          </h2>
-          <p className="text-gray-500 mb-6">{error}</p>
-          <Button variant="secondary" onClick={() => refetch()}>
-            다시 시도
-          </Button>
-        </div>
-      </div>
-    )
+    return <EmptyState title="오류가 발생했어요" actionLabel="다시 시도" onAction={() => void refetch()} />
   }
 
   if (!character) {
-    return (
-      <div className="flex flex-col items-center justify-center py-20">
-        <Loader2 className="w-8 h-8 text-primary-400 animate-spin" />
-      </div>
-    )
+    return <EmptyState variant="search" title="자캐를 찾을 수 없어요" actionLabel="자캐 목록" actionHref="/my/characters" />
   }
 
   return (

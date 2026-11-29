@@ -28,6 +28,12 @@ interface CommentQueryResult {
   } | null
 }
 
+/** 익명(이름 없는) 작성자는 「손님」으로 보인다 */
+function withGuestName(comment: CommentQueryResult): CommentQueryResult {
+  if (!comment.user || comment.user.display_name) return comment
+  return { ...comment, user: { ...comment.user, display_name: '손님' } }
+}
+
 interface UseCommentsReturn {
   comments: CommentWithUser[]
   isLoading: boolean
@@ -44,70 +50,14 @@ interface UseCommentsReturn {
 const DEMO_COMMENTS_KEY = 'pairy_demo_comments'
 const DEMO_COMMENT_LIKES_KEY = 'pairy_demo_comment_likes'
 
-// 데모용 샘플 댓글 데이터
-const sampleComments: CommentWithUser[] = [
-  {
-    id: 'demo-1',
-    template_id: '1',
-    user_id: 'user-1',
-    parent_id: null,
-    content: '너무 예쁜 틀이에요! 바로 사용해봤는데 친구랑 같이 채우니까 재밌었어요 ^^',
-    like_count: 12,
-    is_edited: false,
-    created_at: new Date(Date.now() - 3600000 * 2).toISOString(),
-    updated_at: new Date(Date.now() - 3600000 * 2).toISOString(),
-    user: {
-      id: 'user-1',
-      display_name: '딸기우유',
-      avatar_url: null,
-    },
-    replies: [
-      {
-        id: 'demo-1-1',
-        template_id: '1',
-        user_id: 'user-2',
-        parent_id: 'demo-1',
-        content: '저도 써봤는데 진짜 좋더라구요!',
-        like_count: 3,
-        is_edited: false,
-        created_at: new Date(Date.now() - 3600000).toISOString(),
-        updated_at: new Date(Date.now() - 3600000).toISOString(),
-        user: {
-          id: 'user-2',
-          display_name: '민트초코',
-          avatar_url: null,
-        },
-      },
-    ],
-    isLiked: false,
-  },
-  {
-    id: 'demo-2',
-    template_id: '1',
-    user_id: 'user-3',
-    parent_id: null,
-    content: '색감이 너무 예뻐요 감사합니다!',
-    like_count: 8,
-    is_edited: false,
-    created_at: new Date(Date.now() - 86400000).toISOString(),
-    updated_at: new Date(Date.now() - 86400000).toISOString(),
-    user: {
-      id: 'user-3',
-      display_name: '블루베리',
-      avatar_url: null,
-    },
-    isLiked: false,
-  },
-]
-
 function getDemoComments(templateId: string): CommentWithUser[] {
-  if (typeof window === 'undefined') return sampleComments
+  if (typeof window === 'undefined') return []
   try {
     const stored = localStorage.getItem(DEMO_COMMENTS_KEY)
-    const allComments: CommentWithUser[] = stored ? JSON.parse(stored) : sampleComments
-    return allComments.filter(c => c.template_id === templateId || c.template_id === '1')
+    const allComments: CommentWithUser[] = stored ? JSON.parse(stored) : []
+    return allComments.filter(c => c.template_id === templateId)
   } catch {
-    return sampleComments
+    return []
   }
 }
 
@@ -233,12 +183,12 @@ export function useComments(templateId: string): UseCommentsReturn {
       // 데이터 조합
       // NOTE: Supabase 쿼리 결과를 CommentWithUser로 변환. 타입이 복잡하므로 unknown을 경유
       const transformedComments = ((commentsData || []) as unknown as CommentQueryResult[]).map((comment) => ({
-        ...comment,
+        ...withGuestName(comment),
         isLiked: userLikes.includes(comment.id),
         replies: repliesData
           .filter((r) => r.parent_id === comment.id)
           .map((r) => ({
-            ...r,
+            ...withGuestName(r),
             isLiked: userLikes.includes(r.id),
           })),
       })) as unknown as CommentWithUser[]

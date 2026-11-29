@@ -1,10 +1,9 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { X, Wallet, AlertCircle, CheckCircle, Loader2 } from 'lucide-react'
-import { Button, Modal } from '@/components/ui'
+import { useState, useEffect, useId } from 'react'
+import { CheckCircle } from 'lucide-react'
+import { Button, Modal, Input } from '@/components/ui'
 import { cn } from '@/lib/utils/cn'
-import { IS_DEMO_MODE } from '@/lib/supabase/client'
 import { formatCurrency } from '@/hooks/useCreatorEarnings'
 
 interface PayoutRequestModalProps {
@@ -34,7 +33,42 @@ const BANKS = [
   '케이뱅크',
 ]
 
-const MIN_PAYOUT = 10000 // 최소 정산 금액
+export const MIN_PAYOUT = 10000 // 최소 정산 금액
+
+type Errors = Partial<BankInfo & { amount: string }>
+
+function Field({ id, label, error, aside, children }: {
+  id: string
+  label: string
+  error?: string
+  aside?: React.ReactNode
+  children: React.ReactNode
+}) {
+  return (
+    <div>
+      <div className="mb-1.5 flex min-h-6 items-center justify-between">
+        <label htmlFor={id} className="text-sm font-bold text-ink">{label}</label>
+        {aside}
+      </div>
+      {children}
+      {error && (
+        <p id={`${id}-error`} className="mt-1.5 text-sm text-error-dark">{error}</p>
+      )}
+    </div>
+  )
+}
+
+/** 줄 맞춘 이름표 · 값 한 줄 */
+function Row({ label, value, strong }: { label: string; value: React.ReactNode; strong?: boolean }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 py-2">
+      <dt className="shrink-0 text-sm text-ink-soft">{label}</dt>
+      <dd className={cn('min-w-0 truncate text-right tabular-nums text-ink', strong ? 'text-lg font-extrabold' : 'font-semibold')}>
+        {value}
+      </dd>
+    </div>
+  )
+}
 
 export function PayoutRequestModal({
   isOpen,
@@ -50,7 +84,9 @@ export function PayoutRequestModal({
     accountNumber: '',
     accountHolder: '',
   })
-  const [errors, setErrors] = useState<Partial<BankInfo & { amount: string }>>({})
+  const [errors, setErrors] = useState<Errors>({})
+  const uid = useId()
+  const ids = { amount: `${uid}-amount`, bank: `${uid}-bank`, account: `${uid}-account`, holder: `${uid}-holder` }
 
   // availableAmount prop이 변경되면 amount state 동기화
   useEffect(() => {
@@ -59,25 +95,26 @@ export function PayoutRequestModal({
     }
   }, [availableAmount, isOpen, step])
 
-  if (!isOpen) return null
-
   const validate = (): boolean => {
-    const newErrors: Partial<BankInfo & { amount: string }> = {}
+    const newErrors: Errors = {}
 
     if (amount < MIN_PAYOUT) {
-      newErrors.amount = `최소 정산 금액은 ${formatCurrency(MIN_PAYOUT)}입니다.`
+      newErrors.amount = `${formatCurrency(MIN_PAYOUT)}부터 신청할 수 있어요`
+    }
+    if (!Number.isSafeInteger(amount)) {
+      newErrors.amount = '1원 단위 정수로 적어 주세요'
     }
     if (amount > availableAmount) {
-      newErrors.amount = '정산 가능 금액을 초과했습니다.'
+      newErrors.amount = '정산 가능 금액보다 많아요'
     }
     if (!bankInfo.bankName) {
-      newErrors.bankName = '은행을 선택해주세요.'
+      newErrors.bankName = '은행을 골라 주세요'
     }
     if (!bankInfo.accountNumber || bankInfo.accountNumber.length < 10) {
-      newErrors.accountNumber = '올바른 계좌번호를 입력해주세요.'
+      newErrors.accountNumber = '계좌번호를 확인해 주세요'
     }
     if (!bankInfo.accountHolder || bankInfo.accountHolder.length < 2) {
-      newErrors.accountHolder = '예금주명을 입력해주세요.'
+      newErrors.accountHolder = '예금주를 적어 주세요'
     }
 
     setErrors(newErrors)
@@ -97,7 +134,7 @@ export function PayoutRequestModal({
       if (ok) {
         setStep('success')
       } else {
-        setErrors({ amount: '정산 신청에 실패했어요. 잠시 후 다시 시도해주세요.' })
+        setErrors({ amount: '신청하지 못했어요. 다시 시도해 주세요' })
         setStep('form')
       }
     } finally {
@@ -106,6 +143,7 @@ export function PayoutRequestModal({
   }
 
   const handleClose = () => {
+    if (isSubmitting) return
     setStep('form')
     setAmount(availableAmount)
     setBankInfo({ bankName: '', accountNumber: '', accountHolder: '' })
@@ -113,256 +151,144 @@ export function PayoutRequestModal({
     onClose()
   }
 
+  const described = (key: keyof Errors, id: string) =>
+    errors[key] ? { 'aria-describedby': `${id}-error`, error: true } : {}
+
   return (
     <Modal
       isOpen={isOpen}
       onClose={handleClose}
+      title={step === 'success' ? undefined : '정산 신청'}
       ariaLabel="정산 신청"
-      showClose={false}
-      className="max-w-md p-0 rounded-2xl overflow-hidden"
+      size="sm"
     >
-        {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b border-gray-200">
-          <div className="flex items-center gap-2">
-            <Wallet className="w-5 h-5 text-primary-500" aria-hidden="true" />
-            <h2 className="text-lg font-semibold text-gray-900">정산 신청</h2>
-          </div>
-          <button
-            onClick={handleClose}
-            aria-label="닫기"
-            className="p-1 text-gray-400 hover:text-gray-600 transition-colors"
+      {step === 'form' && (
+        <form
+          className="mt-4 space-y-4"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault()
+            handleNext()
+          }}
+        >
+          <dl className="rounded-[14px] bg-paper-sunk px-4 py-1">
+            <Row label="정산 가능" value={formatCurrency(availableAmount)} strong />
+          </dl>
+
+          <Field
+            id={ids.amount}
+            label="금액"
+            error={errors.amount}
+            aside={
+              <button
+                type="button"
+                onClick={() => setAmount(availableAmount)}
+                className="rounded-full px-2 text-sm font-semibold text-primary-700 hover:underline"
+              >
+                전액
+              </button>
+            }
           >
-            <X className="w-5 h-5" aria-hidden="true" />
-          </button>
-        </div>
+            <div className="relative">
+              <Input
+                id={ids.amount}
+                type="number"
+                inputMode="numeric"
+                value={amount}
+                onChange={(e) => setAmount(Number(e.target.value))}
+                min={MIN_PAYOUT}
+                max={availableAmount}
+                step={1}
+                className="pr-10 text-right tabular-nums"
+                {...described('amount', ids.amount)}
+              />
+              <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-ink-faint" aria-hidden="true">
+                원
+              </span>
+            </div>
+          </Field>
 
-        {/* Content */}
-        <div className="p-6">
-          {step === 'form' && (
-            <div className="space-y-4">
-              {/* 정산 가능 금액 */}
-              <div className="p-4 bg-gray-50 rounded-xl">
-                <p className="text-sm text-gray-500 mb-1">정산 가능 금액</p>
-                <p className="text-2xl font-bold text-gray-900">
-                  {formatCurrency(availableAmount)}
-                </p>
-              </div>
-
-              {/* 정산 금액 */}
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  정산 신청 금액
-                </label>
-                <div className="relative">
-                  <input
-                    type="number"
-                    value={amount}
-                    onChange={(e) => setAmount(Number(e.target.value))}
-                    className={cn(
-                      'w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2',
-                      errors.amount
-                        ? 'border-red-300 focus:ring-red-200'
-                        : 'border-gray-200 focus:ring-primary-200'
-                    )}
-                    min={MIN_PAYOUT}
-                    max={availableAmount}
-                  />
-                  <span className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400">
-                    원
-                  </span>
-                </div>
-                {errors.amount && (
-                  <p className="text-sm text-red-500 mt-1">{errors.amount}</p>
-                )}
-                <button
-                  onClick={() => setAmount(availableAmount)}
-                  className="text-sm text-primary-700 hover:text-primary-800 mt-1"
-                >
-                  전액 신청
-                </button>
-              </div>
-
-              {/* 은행 선택 */}
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  은행
-                </label>
-                <select
-                  value={bankInfo.bankName}
-                  onChange={(e) =>
-                    setBankInfo({ ...bankInfo, bankName: e.target.value })
-                  }
-                  className={cn(
-                    'w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2',
-                    errors.bankName
-                      ? 'border-red-300 focus:ring-red-200'
-                      : 'border-gray-200 focus:ring-primary-200'
-                  )}
-                >
-                  <option value="">은행 선택</option>
-                  {BANKS.map((bank) => (
-                    <option key={bank} value={bank}>
-                      {bank}
-                    </option>
-                  ))}
-                </select>
-                {errors.bankName && (
-                  <p className="text-sm text-red-500 mt-1">{errors.bankName}</p>
-                )}
-              </div>
-
-              {/* 계좌번호 */}
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  계좌번호
-                </label>
-                <input
-                  type="text"
-                  value={bankInfo.accountNumber}
-                  onChange={(e) =>
-                    setBankInfo({
-                      ...bankInfo,
-                      accountNumber: e.target.value.replace(/\D/g, ''),
-                    })
-                  }
-                  placeholder="'-' 없이 숫자만 입력"
-                  className={cn(
-                    'w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2',
-                    errors.accountNumber
-                      ? 'border-red-300 focus:ring-red-200'
-                      : 'border-gray-200 focus:ring-primary-200'
-                  )}
-                />
-                {errors.accountNumber && (
-                  <p className="text-sm text-red-500 mt-1">{errors.accountNumber}</p>
-                )}
-              </div>
-
-              {/* 예금주 */}
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  예금주
-                </label>
-                <input
-                  type="text"
-                  value={bankInfo.accountHolder}
-                  onChange={(e) =>
-                    setBankInfo({ ...bankInfo, accountHolder: e.target.value })
-                  }
-                  placeholder="예금주명 입력"
-                  className={cn(
-                    'w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2',
-                    errors.accountHolder
-                      ? 'border-red-300 focus:ring-red-200'
-                      : 'border-gray-200 focus:ring-primary-200'
-                  )}
-                />
-                {errors.accountHolder && (
-                  <p className="text-sm text-red-500 mt-1">{errors.accountHolder}</p>
-                )}
-              </div>
-
-              {/* 안내 메시지 — 데모에서만. 프로덕션 신청은 실제 서버 원장에 기록된다 */}
-              {IS_DEMO_MODE && (
-                <div className="p-3 bg-amber-50 rounded-xl flex gap-2 text-sm text-amber-700">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-medium">데모 모드 안내</p>
-                    <p className="text-amber-600 text-xs mt-0.5">
-                      실제 정산이 이루어지지 않습니다. UI 테스트 용도입니다.
-                    </p>
-                  </div>
-                </div>
+          <Field id={ids.bank} label="은행" error={errors.bankName}>
+            <select
+              id={ids.bank}
+              value={bankInfo.bankName}
+              onChange={(e) => setBankInfo({ ...bankInfo, bankName: e.target.value })}
+              aria-invalid={errors.bankName ? true : undefined}
+              aria-describedby={errors.bankName ? `${ids.bank}-error` : undefined}
+              className={cn(
+                'h-11 w-full rounded-[14px] border-[1.5px] bg-card px-4 text-base text-ink',
+                'focus:outline-none',
+                errors.bankName ? 'border-error-dark' : 'border-line hover:border-ink-faint focus:border-outline'
               )}
+            >
+              <option value="">은행 고르기</option>
+              {BANKS.map((bank) => (
+                <option key={bank} value={bank}>
+                  {bank}
+                </option>
+              ))}
+            </select>
+          </Field>
 
-              <Button className="w-full" onClick={handleNext}>
-                다음
-              </Button>
-            </div>
-          )}
+          <Field id={ids.account} label="계좌번호" error={errors.accountNumber}>
+            <Input
+              id={ids.account}
+              inputMode="numeric"
+              autoComplete="off"
+              value={bankInfo.accountNumber}
+              onChange={(e) => setBankInfo({ ...bankInfo, accountNumber: e.target.value.replace(/\D/g, '') })}
+              placeholder="숫자만"
+              className="tabular-nums"
+              {...described('accountNumber', ids.account)}
+            />
+          </Field>
 
-          {step === 'confirm' && (
-            <div className="space-y-4">
-              <div className="text-center mb-6">
-                <Wallet className="w-12 h-12 text-primary-400 mx-auto mb-2" />
-                <h3 className="text-lg font-semibold text-gray-900">정산 신청 확인</h3>
-                <p className="text-sm text-gray-500">입력하신 정보를 확인해주세요</p>
-              </div>
+          <Field id={ids.holder} label="예금주" error={errors.accountHolder}>
+            <Input
+              id={ids.holder}
+              value={bankInfo.accountHolder}
+              onChange={(e) => setBankInfo({ ...bankInfo, accountHolder: e.target.value })}
+              {...described('accountHolder', ids.holder)}
+            />
+          </Field>
 
-              <div className="space-y-3 p-4 bg-gray-50 rounded-xl">
-                <div className="flex justify-between">
-                  <span className="text-gray-500">정산 금액</span>
-                  <span className="font-semibold text-gray-900">
-                    {formatCurrency(amount)}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-500">입금 은행</span>
-                  <span className="font-medium text-gray-900">{bankInfo.bankName}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-500">계좌번호</span>
-                  <span className="font-medium text-gray-900">
-                    {bankInfo.accountNumber}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-500">예금주</span>
-                  <span className="font-medium text-gray-900">
-                    {bankInfo.accountHolder}
-                  </span>
-                </div>
-              </div>
+          <Button type="submit" className="w-full">
+            다음
+          </Button>
+        </form>
+      )}
 
-              <div className="flex gap-3">
-                <Button
-                  variant="outline"
-                  className="flex-1"
-                  onClick={() => setStep('form')}
-                >
-                  수정하기
-                </Button>
-                <Button
-                  className="flex-1"
-                  onClick={handleSubmit}
-                  disabled={isSubmitting}
-                >
-                  {isSubmitting ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-1 animate-spin" />
-                      처리 중...
-                    </>
-                  ) : (
-                    '신청하기'
-                  )}
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {step === 'success' && (
-            <div className="text-center py-6">
-              <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                <CheckCircle className="w-8 h-8 text-green-500" />
-              </div>
-              <h3 className="text-lg font-semibold text-gray-900 mb-2">
-                정산 신청 완료!
-              </h3>
-              <p className="text-sm text-gray-500 mb-6">
-                영업일 기준 3-5일 내에 입금될 예정입니다.
-                {IS_DEMO_MODE && (
-                  <>
-                    <br />
-                    (데모 모드에서는 실제 입금되지 않습니다)
-                  </>
-                )}
-              </p>
-              <Button className="w-full" onClick={handleClose}>
-                확인
-              </Button>
-            </div>
-          )}
+      {step === 'confirm' && (
+        <div className="mt-4">
+          <dl className="divide-y divide-line rounded-[14px] bg-paper-sunk px-4 py-1">
+            <Row label="신청 금액" value={formatCurrency(amount)} strong />
+            <Row label="은행" value={bankInfo.bankName} />
+            <Row label="계좌번호" value={bankInfo.accountNumber} />
+            <Row label="예금주" value={bankInfo.accountHolder} />
+          </dl>
+          <div className="mt-6 grid grid-cols-2 gap-3">
+            <Button variant="outline" onClick={() => setStep('form')} disabled={isSubmitting}>
+              고치기
+            </Button>
+            <Button onClick={handleSubmit} isLoading={isSubmitting}>
+              신청하기
+            </Button>
+          </div>
         </div>
+      )}
+
+      {step === 'success' && (
+        <div className="flex flex-col items-center pt-4 text-center">
+          <span className="flex size-14 items-center justify-center rounded-full bg-success-light text-success-dark">
+            <CheckCircle className="size-7" aria-hidden="true" />
+          </span>
+          <h2 className="mt-4 text-xl font-bold text-ink">신청했어요</h2>
+          <p className="mt-1 text-sm tabular-nums text-ink-soft">{formatCurrency(amount)} · 영업일 3~5일 안에 입금돼요</p>
+          <Button className="mt-6 w-full" onClick={handleClose}>
+            확인
+          </Button>
+        </div>
+      )}
     </Modal>
   )
 }

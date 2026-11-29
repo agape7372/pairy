@@ -1,71 +1,59 @@
 import Link from 'next/link'
+import { Logo } from '@/components/ui/logo'
+import { IS_DEMO_MODE } from '@/lib/supabase/client'
+import { ThemeToggle } from './theme-toggle'
 
+const ROWS = [
+  [
+    { href: '/templates', label: '틀' },
+    { href: '/creators', label: '작가' },
+    { href: '/premium', label: '프리미엄' },
+    { href: '/about', label: '소개' },
+  ],
+  [
+    { href: '/help', label: '도움말' },
+    { href: '/terms', label: '이용약관' },
+    { href: '/privacy', label: '개인정보처리방침' },
+  ],
+]
+
+/** 꼬리: 워드마크 · 링크 두 줄 · 저작 표기. 한 화면 안 넘게 */
 export function Footer() {
   return (
-    <footer className="bg-gray-50 border-t border-gray-200">
-      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-10 py-12">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
-          {/* Brand */}
-          <div className="md:col-span-2">
-            <Link href="/" className="inline-block mb-4">
-              <span className="text-xl font-bold">
-                <span className="text-primary-400">Pair</span>
-                <span className="text-accent-400">y</span>
-              </span>
-            </Link>
-            <p className="text-sm text-gray-500 max-w-xs">
-              함께 채우는 우리만의 이야기. 자캐 페어틀을 웹에서 바로 편집하고, 친구와 실시간으로 함께 완성해요.
-            </p>
-          </div>
-
-          {/* Links */}
-          <div>
-            <h4 className="font-semibold text-gray-900 mb-4">서비스</h4>
-            <ul className="space-y-2">
-              <li>
-                <Link href="/templates" className="text-sm text-gray-500 hover:text-primary-700 transition-colors">
-                  틀 둘러보기
-                </Link>
-              </li>
-              <li>
-                <Link href="/premium" className="text-sm text-gray-500 hover:text-primary-700 transition-colors">
-                  프리미엄
-                </Link>
-              </li>
-              <li>
-                <Link href="/creators" className="text-sm text-gray-500 hover:text-primary-700 transition-colors">
-                  크리에이터
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          <div>
-            <h4 className="font-semibold text-gray-900 mb-4">지원</h4>
-            <ul className="space-y-2">
-              <li>
-                <Link href="/help" className="text-sm text-gray-500 hover:text-primary-700 transition-colors">
-                  도움말
-                </Link>
-              </li>
-              <li>
-                <Link href="/terms" className="text-sm text-gray-500 hover:text-primary-700 transition-colors">
-                  이용약관
-                </Link>
-              </li>
-              <li>
-                <Link href="/privacy" className="text-sm text-gray-500 hover:text-primary-700 transition-colors">
-                  개인정보처리방침
-                </Link>
-              </li>
-            </ul>
-          </div>
+    <footer className="border-t border-line bg-paper">
+      <div className="mx-auto flex max-w-[1120px] flex-col gap-6 px-4 py-10 md:px-8">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <Link href="/" aria-label="페어리 홈" className="rounded-full">
+            <Logo size={22} />
+          </Link>
+          <ThemeToggle />
         </div>
 
-        <div className="border-t border-gray-200 mt-8 pt-8 text-center">
-          <p className="text-sm text-gray-400">
-            © 2025 Pairy. 함께 채우는 우리만의 이야기.
-          </p>
+        <nav aria-label="꼬리 메뉴" className="-my-2 flex flex-col">
+          {ROWS.map((row, i) => (
+            <ul key={i} className="flex flex-wrap gap-x-5">
+              {row.map((l) => (
+                <li key={l.href}>
+                  <Link
+                    href={l.href}
+                    className="inline-flex h-11 items-center text-sm font-semibold text-ink-soft transition-colors hover:text-ink"
+                  >
+                    {l.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ))}
+        </nav>
+
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs text-ink-faint">
+          <p>© 2026 pairy</p>
+          {IS_DEMO_MODE && (
+            <p className="inline-flex items-center gap-1.5">
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-butter-500" />
+              이 브라우저에만 저장돼요
+            </p>
+          )}
         </div>
       </div>
     </footer>

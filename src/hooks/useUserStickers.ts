@@ -136,7 +136,7 @@ export function useUserStickers(isPremium = false): UseUserStickersReturn {
       } catch (err) {
         console.error('[useUserStickers] Failed to load:', err)
         if (isMountedRef.current) {
-          setError('스티커를 불러오는데 실패했어요')
+          setError('스티커를 불러오지 못했어요. 다시 시도해 주세요')
           setErrorCode('UNKNOWN_ERROR')
         }
       } finally {
@@ -238,19 +238,19 @@ export function useUserStickers(isPremium = false): UseUserStickersReturn {
         return result
       } else {
         setUploadStatus('error')
-        setError(result.errorMessage || '업로드 실패')
+        setError(result.errorMessage || '올리지 못했어요. 다시 시도해 주세요')
         setErrorCode(result.errorCode || 'UNKNOWN_ERROR')
         return result
       }
     } catch (err) {
       console.error('[useUserStickers] Add failed:', err)
       setUploadStatus('error')
-      setError('알 수 없는 오류가 발생했어요')
+      setError('처리하지 못했어요. 다시 시도해 주세요')
       setErrorCode('UNKNOWN_ERROR')
       return {
         success: false,
         errorCode: 'UNKNOWN_ERROR',
-        errorMessage: '알 수 없는 오류가 발생했어요',
+        errorMessage: '처리하지 못했어요. 다시 시도해 주세요',
       }
     }
   }, [stickers, maxSlots, debouncedSave])
@@ -358,7 +358,7 @@ export function useUserStickers(isPremium = false): UseUserStickersReturn {
     } catch (err) {
       console.error('[useUserStickers] Refresh failed:', err)
       if (isMountedRef.current) {
-        setError('새로고침에 실패했어요')
+        setError('새로 불러오지 못했어요. 다시 시도해 주세요')
         setErrorCode('UNKNOWN_ERROR')
       }
     } finally {

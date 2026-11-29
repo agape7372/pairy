@@ -19,6 +19,7 @@ import {
   ArrowUp,
   ArrowDown,
   Clipboard,
+  Pencil,
 } from 'lucide-react'
 import { cn } from '@/lib/utils/cn'
 
@@ -101,6 +102,7 @@ export function ContextMenu({ state, onClose, items }: ContextMenuProps) {
 
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.stopPropagation() // 메뉴만 닫는다(캔버스의 Esc = 선택 풀기까지 가지 않게)
         onClose()
       }
     }
@@ -121,16 +123,16 @@ export function ContextMenu({ state, onClose, items }: ContextMenuProps) {
       ref={menuRef}
       className={cn(
         'fixed z-[200] min-w-[180px] py-1',
-        'bg-white rounded-xl shadow-xl border border-gray-200',
+        'bg-card rounded-xl shadow-paper border border-line',
         'animate-in fade-in zoom-in-95 duration-150'
       )}
       style={{ left: position.x, top: position.y }}
       role="menu"
-      aria-label="컨텍스트 메뉴"
+      aria-label="메뉴"
     >
       {items.map((item, index) => {
         if (item.separator) {
-          return <div key={`sep-${index}`} className="h-px bg-gray-100 my-1" />
+          return <div key={`sep-${index}`} className="h-px bg-paper-sunk my-1" />
         }
 
         return (
@@ -140,10 +142,10 @@ export function ContextMenu({ state, onClose, items }: ContextMenuProps) {
               'w-full px-3 py-2 flex items-center gap-3 text-left',
               'text-sm transition-colors',
               item.disabled
-                ? 'text-gray-300 cursor-not-allowed'
+                ? 'text-ink-faint cursor-not-allowed'
                 : item.danger
-                  ? 'text-red-600 hover:bg-red-50'
-                  : 'text-gray-700 hover:bg-gray-50'
+                  ? 'text-error-dark hover:bg-error-light'
+                  : 'text-ink hover:bg-paper-sunk'
             )}
             onClick={() => {
               if (!item.disabled) {
@@ -161,7 +163,7 @@ export function ContextMenu({ state, onClose, items }: ContextMenuProps) {
             )}
             <span className="flex-1">{item.label}</span>
             {item.shortcut && (
-              <span className="text-xs text-gray-400 ml-2">{item.shortcut}</span>
+              <span className="text-xs text-ink-faint ml-2">{item.shortcut}</span>
             )}
           </button>
         )
@@ -218,6 +220,7 @@ interface MenuItemFactoryOptions {
   isHidden?: boolean
   onCopy?: () => void
   onPaste?: () => void
+  onEdit?: () => void
   onDelete?: () => void
   onFlipX?: () => void
   onFlipY?: () => void
@@ -264,13 +267,15 @@ export function createContextMenuItems(options: MenuItemFactoryOptions): Context
     if (options.onReset) {
       items.push({
         id: 'reset',
-        label: '위치 초기화',
+        label: '처음대로',
         icon: <RotateCcw className="w-4 h-4" />,
         onClick: options.onReset,
       })
     }
 
-    items.push({ id: 'sep1', label: '', separator: true, onClick: () => {} })
+    if (options.onToggleLock || options.onToggleVisibility) {
+      items.push({ id: 'sep1', label: '', separator: true, onClick: () => {} })
+    }
 
     if (options.onToggleLock) {
       items.push({
@@ -294,7 +299,7 @@ export function createContextMenuItems(options: MenuItemFactoryOptions): Context
       items.push({ id: 'sep2', label: '', separator: true, onClick: () => {} })
       items.push({
         id: 'delete',
-        label: '이미지 삭제',
+        label: '그림 지우기',
         icon: <Trash2 className="w-4 h-4" />,
         shortcut: 'Del',
         danger: true,
@@ -336,7 +341,7 @@ export function createContextMenuItems(options: MenuItemFactoryOptions): Context
       items.push({ id: 'sep1', label: '', separator: true, onClick: () => {} })
       items.push({
         id: 'delete',
-        label: '삭제',
+        label: '지우기',
         icon: <Trash2 className="w-4 h-4" />,
         shortcut: 'Del',
         danger: true,
@@ -347,12 +352,20 @@ export function createContextMenuItems(options: MenuItemFactoryOptions): Context
 
   // 텍스트용 메뉴
   if (options.targetType === 'text') {
+    if (options.onEdit) {
+      items.push({
+        id: 'edit',
+        label: '글 고치기',
+        icon: <Pencil className="w-4 h-4" />,
+        onClick: options.onEdit,
+      })
+    }
+
     if (options.onCopy) {
       items.push({
         id: 'copy',
-        label: '텍스트 복사',
+        label: '글 복사',
         icon: <Copy className="w-4 h-4" />,
-        shortcut: 'Ctrl+C',
         onClick: options.onCopy,
       })
     }
@@ -372,7 +385,7 @@ export function createContextMenuItems(options: MenuItemFactoryOptions): Context
     if (options.onPaste) {
       items.push({
         id: 'paste',
-        label: '이미지 붙여넣기',
+        label: '그림 붙여넣기',
         icon: <Clipboard className="w-4 h-4" />,
         shortcut: 'Ctrl+V',
         onClick: options.onPaste,

@@ -1,3 +1,5 @@
-export { FollowButton, FollowStats } from './FollowButton'
-export { LikeButton, LikeIconButton } from './LikeButton'
+export { FollowButton } from './FollowButton'
+export { LikeButton } from './LikeButton'
 export { CommentSection } from './CommentSection'
+export { FollowList } from './FollowList'
+export { PopIcon } from './PopIcon'

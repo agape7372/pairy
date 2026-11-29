@@ -140,7 +140,7 @@ export function useReconnect(options: UseReconnectOptions): UseReconnectReturn {
 
     if (attempt >= maxRetries) {
       setStatus('error')
-      setLastError('최대 재시도 횟수를 초과했습니다')
+      setLastError('연결하지 못했어요. 다시 시도해 주세요')
       return
     }
 
@@ -159,12 +159,12 @@ export function useReconnect(options: UseReconnectOptions): UseReconnectReturn {
         clearTimers()
         onConnected?.()
       } else {
-        throw new Error('연결에 실패했습니다')
+        throw new Error('연결하지 못했어요')
       }
     } catch (error) {
       if (!isMountedRef.current) return
 
-      const errorMessage = error instanceof Error ? error.message : '알 수 없는 오류'
+      const errorMessage = error instanceof Error ? error.message : '연결하지 못했어요'
       setLastError(errorMessage)
 
       if (autoReconnect && attempt < maxRetries - 1) {
@@ -287,15 +287,15 @@ export function getStatusMessage(status: ConnectionStatus, retryIn: number | nul
     case 'connected':
       return '연결됨'
     case 'connecting':
-      return '연결 중...'
+      return '연결 중'
     case 'reconnecting':
-      return retryIn ? `${retryIn}초 후 재연결...` : '재연결 중...'
+      return retryIn ? `${retryIn}초 뒤 다시 연결` : '다시 연결 중'
     case 'disconnected':
       return '연결 끊김'
     case 'offline':
       return '오프라인'
     case 'error':
-      return '연결 오류'
+      return '연결하지 못했어요'
     default:
       return '알 수 없음'
   }

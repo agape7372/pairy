@@ -40,6 +40,8 @@ export interface UserEditingState {
   selectedTextId: string | null
   cursor: { x: number; y: number } | null
   lastActivity: number
+  /** 접속 알림(presence)에서 받은 표시 이름 — 화면은 userId 대신 이걸 보인다 */
+  userName?: string
 }
 
 /** 협업 상태 */

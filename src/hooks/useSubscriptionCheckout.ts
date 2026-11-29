@@ -3,6 +3,7 @@
 import { useCallback, useState } from 'react'
 import { loadTossPayments, ANONYMOUS } from '@tosspayments/tosspayments-sdk'
 import { useUser } from '@/hooks/useUser'
+import { authHeaders } from '@/lib/auth/session'
 
 /**
  * 프리미엄 구독 결제 시작 훅 (Toss 결제창).
@@ -36,7 +37,7 @@ export function useSubscriptionCheckout() {
     setIsStarting(true)
     try {
       // 1. 서버가 주문 생성(금액은 서버가 강제)
-      const res = await fetch('/api/payments/prepare', { method: 'POST' })
+      const res = await fetch('/api/payments/prepare', { method: 'POST', headers: await authHeaders() })
       if (!res.ok) {
         const data = await res.json().catch(() => ({}))
         throw new Error(data.error ?? '결제 준비에 실패했어요.')
